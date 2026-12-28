@@ -56,3 +56,11 @@ assert.equal(makeCycle(plan,'p1','c2','2027-02-15',true).usados,0);
 console.log('Planos mensais, pagamentos, datas, limites e privacidade: OK.');
 
 await import('./test-management.mjs');
+
+const {readFileSync}=await import('node:fs');
+const operSource=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');
+const statsCode=operSource.slice(operSource.indexOf('function operationalStats('),operSource.indexOf('function backupDate('));
+const operationalStatsTest=new Function('dueGroup','reminderItems','timeMinutes',statsCode+';return operationalStats;')(p=>p?.due?'pendente':'',c=>c.messages||[],t=>{const [h,m]=t.split(':').map(Number);return h*60+m;});
+const check=operationalStatsTest([{plano:{due:true},messages:[1,2]},{excluindo:true,plano:{due:true},messages:[1]},{messages:[]}],[{id:'one',status:'reservado',dia:'2027-01-01',hora:'10:30'},{id:'past',status:'reservado',dia:'2027-01-01',hora:'09:59'},{id:'other',status:'reservado',dia:'2027-01-02',hora:'10:00'},{id:'free',status:'livre',dia:'2027-01-01',hora:'10:05'},{id:'late',status:'reservado',dia:'2027-01-01',hora:'10:31'}],'2027-01-01','10:00');
+assert.equal(check.due,1);assert.equal(check.reminders,2);assert.deepEqual(check.upcoming.map(x=>x.id),['one','late']);assert.deepEqual(check.soon.map(x=>x.id),['one']);
+console.log('Central de pendências e aviso de agenda: OK.');
