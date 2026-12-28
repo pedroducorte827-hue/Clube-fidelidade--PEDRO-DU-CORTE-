@@ -15,7 +15,7 @@ function renderStamps(id,count,goal=config.meta){const root=$(id);root.replaceCh
 function empty(root,msg){const p=document.createElement('p');p.className='empty';p.textContent=msg;root.append(p);}
 function renderHistory(id,events){const root=$(id);root.replaceChildren();if(!events.length)return empty(root,'Nenhum atendimento registrado.');for(const e of events){const row=document.createElement('div');row.className='event';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=e.tipo==='resgate'?(e.recompensa||'Corte grátis')+' resgatado':e.tipo==='plano_uso'?'Plano: '+e.servico:e.tipo==='plano_novo'?'Plano vinculado: '+e.servico:e.tipo==='plano_pagamento'?'Pagamento do plano atualizado':e.tipo==='plano_cancelado'?'Plano cancelado':e.servico||'Atendimento';const date=document.createElement('small');const raw=e.data?.toMillis?.()??e.data;date.textContent=Number.isFinite(raw)?dateFormat.format(raw):'Data indisponível';info.append(title,date);const qty=document.createElement('span');qty.textContent=e.tipo==='plano_uso'?(e.carimbou?(e.premio?'+1 prêmio':'+1 carimbo'):'1 uso'):e.tipo?.startsWith('plano_')?'':e.tipo==='resgate'?'−1 prêmio':e.premio?'+1 prêmio':'+1 carimbo';row.append(info,qty);root.append(row);}}
 function errorMessage(e){const code=e?.code||'';if(code.includes('permission-denied'))return 'Acesso não autorizado. Confira as regras de segurança do Firebase.';if(code.includes('unavailable'))return 'Sem conexão com o banco. Tente novamente.';if(code.includes('popup-closed'))return 'Login cancelado. Tente novamente.';if(code.includes('unauthorized-domain'))return 'Domínio não autorizado no Firebase Authentication.';if(code.includes('operation-not-allowed'))return 'Ative o login pelo Google no Firebase.';return e?.message||'Erro inesperado. Tente novamente.'}
-function updateButtons(){const c=clients.find(c=>c.id===selectedId);updatePlanButtons(c);const unavailable=busy||!c||!!c.excluindo||!configReady;$('editClient').querySelector('button').disabled=unavailable;$('configForm').querySelector('button[type=submit]').disabled=busy||!configReady;$('stamp').disabled=unavailable;$('redeem').disabled=unavailable||!c?.recompensas;$('copy').disabled=unavailable;$('whatsapp').disabled=unavailable;$('deleteClient').disabled=busy||!c;$('register').querySelector('button').disabled=busy||!configReady;$('logout').disabled=busy;if($('financeSave'))$('financeSave').disabled=busy||!financeReady;if($('serviceSave'))$('serviceSave').disabled=busy||!servicesReady;}
+function updateButtons(){const c=clients.find(c=>c.id===selectedId);updatePlanButtons(c);const unavailable=busy||!c||!!c.excluindo||!configReady;$('editClient').querySelector('button').disabled=unavailable;$('configForm').querySelector('button[type=submit]').disabled=busy||!configReady;$('stamp').disabled=unavailable;$('redeem').disabled=unavailable||!c?.recompensas;$('copy').disabled=unavailable;$('whatsapp').disabled=unavailable;$('deleteClient').disabled=busy||!c;$('register').querySelector('button').disabled=busy||!configReady;$('logout').disabled=busy;if($('financeSave'))$('financeSave').disabled=busy||!financeReady;if($('serviceSave'))$('serviceSave').disabled=busy||!servicesReady;for(const id of ['agendaSettingsSave','agendaGenerateSave','appointmentSave'])if($(id))$(id).disabled=busy||!agendaReady;}
 async function action(fn){if(busy)return;busy=true;clearNotice();updateButtons();try{await fn()}catch(e){notice(errorMessage(e))}finally{busy=false;updateButtons()}}
 function linkFor(t){const u=new URL(location.href);u.search='';u.hash='cartao='+t;return u.href;}
 function renderClients(){const q=$('search').value.trim().toLowerCase();const root=$('list');root.replaceChildren();$('total').textContent=clients.length;$('totalStamps').textContent=clients.reduce((n,c)=>n+c.carimbos,0);$('totalRewards').textContent=clients.reduce((n,c)=>n+c.recompensas,0);const filtered=clients.filter(c=>c.nome.toLowerCase().includes(q)||c.telefone.includes(q));if(!filtered.length)empty(root,q?'Nenhum cliente encontrado.':'Cadastre seu primeiro cliente.');for(const c of filtered){const item=document.createElement('div');item.className='client';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.nome;const meta=document.createElement('small');meta.textContent=c.excluindo?'Exclusão pendente — abra para concluir':c.telefone+' · '+c.carimbos+'/'+cycle(c,config).meta+' · '+c.recompensas+' prêmio(s)'+(c.plano?' · '+planStatus(c.plano):'');info.append(name,meta);const btn=document.createElement('button');btn.className='secondary';btn.textContent='Abrir';btn.onclick=()=>openClient(c.id);item.append(info,btn);root.append(item);} if(selectedId)renderDetail();renderDue();}
@@ -42,11 +42,11 @@ async function init(){
   onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){activeCard=null;setupPublicHome();show('home');renderStamps('sample',0);notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
  }
  $('mode').textContent='Administração';auth=authSDK.getAuth(app);
- authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadPlans();loadManagement();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));renderClients();},e=>notice(errorMessage(e)));});
+ authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadPlans();loadManagement();loadAgendaAdmin();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));renderClients();},e=>notice(errorMessage(e)));});
  authSDK.getRedirectResult(auth).catch(e=>notice(errorMessage(e)));
  $('signIn').onclick=async()=>{clearNotice();$('signIn').disabled=true;try{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});try{await signInWithPopup(auth,provider)}catch(e){if(e.code==='auth/popup-blocked')await signInWithRedirect(auth,provider);else throw e}}catch(e){notice(errorMessage(e))}finally{$('signIn').disabled=false}};
  $('logout').onclick=()=>action(async()=>{await signOut(auth);notice('Sessão encerrada.')});
- setupManagement();setupBusinessContact();bindMonthly();
+ setupManagement();setupAgendaAdmin();setupBusinessContact();bindMonthly();
  $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){closeManagement();$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
  $('cfgLogo').onchange=async()=>{const file=$('cfgLogo').files[0];if(!file)return;if(file.size>150*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){notice('Escolha uma imagem PNG, JPEG ou WebP de até 150 KB.');$('cfgLogo').value='';return;}try{logoDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});notice('Logomarca selecionada. Salve as configurações.')}catch{notice('Não foi possível ler a imagem.')}};
  $('removeLogo').onclick=()=>{logoDraft='';$('cfgLogo').value='';notice('A logomarca será removida ao salvar.');};
@@ -235,7 +235,7 @@ function setupManagement(){
  const admin=$('admin'),heading=admin.querySelector('.heading'),nav=document.createElement('div');
  nav.className='actions';nav.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 16px';
  nav.append(actionButton('Financeiro',()=>openManagement('financePanel')),actionButton('Serviços e preços',()=>openManagement('servicesPanel')),actionButton('Vencimentos dos planos',()=>openManagement('duePanel')));
- nav.lastChild.style.gridColumn='1 / -1';heading.after(nav);
+ nav.append(actionButton('Agendamentos',()=>openManagement('agendaPanel')));heading.after(nav);
  const wrap=document.createElement('div');
  wrap.innerHTML=`
  <section id="financePanel" class="panel" hidden><div class="heading"><h2>Financeiro</h2><button id="closeFinance" class="secondary" type="button">Fechar</button></div>
@@ -279,7 +279,7 @@ function setupManagement(){
  $('financeForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!financeReady)throw Error('Aguarde o carregamento do caixa.');if($('financeType').value==='servico'&&!services.some(s=>s.ativo&&s.id===$('financeService').value))throw Error('Selecione um serviço disponível.');const entry=validEntry({tipo:$('financeType').value==='despesa'?'despesa':'receita',descricao:$('financeDescription').value,valor:parseMoneyBR($('financeValue').value),dia:$('financeDate').value,meio:$('financeMethod').value});await setDoc(doc(db,'fidelidade_financeiro',cardToken()),{...entry,criadoEm:serverTimestamp()});$('financeMonth').value=entry.dia.slice(0,7);subscribeFinance();if($('financeType').value==='servico')fillSale();else{$('financeDescription').value='';$('financeValue').value='';}notice('Lançamento registrado.');});};
 }
 function closeManagement(){
- for(const id of ['financePanel','servicesPanel','duePanel'])if($(id))$(id).hidden=true;
+ for(const id of ['financePanel','servicesPanel','duePanel','agendaPanel'])if($(id))$(id).hidden=true;
  stopFinance?.();stopFinance=null;financeEpoch++;
 }
 function openManagement(id){
@@ -287,10 +287,11 @@ function openManagement(id){
  if(id==='financePanel'){$('financeMonth').value=todayBR().slice(0,7);$('financeDate').value=todayBR();$('financeDate').max=todayBR();refreshServices();fillSale();subscribeFinance();}
  if(id==='servicesPanel'){editService();renderServices();}
  if(id==='duePanel')renderDue();
+ if(id==='agendaPanel')openAgendaAdmin();
  $(id).scrollIntoView({behavior:'smooth',block:'start'});
 }
 function resetManagement(){
- closeManagement();stopServices?.();stopServices=null;services=[];servicesReady=false;financeRows=[];financeReady=false;editingService=null;
+ closeManagement();stopAgendaAdmin();stopServices?.();stopServices=null;services=[];servicesReady=false;financeRows=[];financeReady=false;editingService=null;
  if($('financeList')){$('financeList').replaceChildren();$('serviceCatalog').replaceChildren();$('dueList').replaceChildren();}
 }
 function loadManagement(){
@@ -348,7 +349,7 @@ function parseCatalog(raw={}){
  const servicos=Array.isArray(raw.vitrineServicos)?publicServices(raw.vitrineServicos):null;
  const planos=Array.isArray(raw.vitrinePlanos)?publicPlans(raw.vitrinePlanos.map(p=>({...p,ativo:true}))):null;
  const whatsapp=/^\d{10,11}$/.test(raw.whatsappComercial||'')?raw.whatsappComercial:'';
- return {servicos,planos,whatsapp};
+ return {servicos,planos,whatsapp,agenda:parsePublicAgenda(raw.agendaPublica)};
 }
 function contactHref(text){return publicCatalog.whatsapp?'https://wa.me/55'+publicCatalog.whatsapp+'?text='+encodeURIComponent(text):'';}
 function seedPublicCatalog(kind,list){
@@ -385,12 +386,12 @@ function setupPublicHome(){
  <section class="panel storefront-panel"><h2>Planos mensais</h2><div id="publicPlans" class="storefront-grid"></div><p id="publicPlansInfo" class="muted"></p></section>
  <section class="panel storefront-panel"><h2>Faça parte do clube</h2><p>Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.</p><a id="publicContact" class="primary storefront-link" target="_blank" rel="noopener noreferrer" hidden>Falar pelo WhatsApp</a><p id="publicContactInfo" class="muted"></p></section>
  <section class="panel storefront-panel"><h2>Já sou cliente</h2><p>Abra o seu cartão individual com o link que recebeu pelo WhatsApp.</p><form id="publicCardForm"><label>Link do seu cartão<input id="publicCardLink" placeholder="Cole aqui o seu link individual" autocomplete="off" required></label><button class="primary" type="submit">Acessar meu cartão</button></form></section>`;
- home.append(wrap);
+ home.append(wrap);setupPublicAgenda();
  $('publicCardForm').onsubmit=e=>{e.preventDefault();const t=cardTokenFromText($('publicCardLink').value);if(!t){notice('Cole o link individual do Clube Fidelidade que recebeu do Pedro.');return;}const u=new URL(location.href);u.search='';u.hash='cartao='+t;if(location.pathname!=='/')u.pathname='/';if(u.pathname===location.pathname&&u.search===location.search){location.hash=u.hash;location.reload();}else location.assign(u.href);};
  renderStorefront();
 }
 function renderStorefront(){
- if(!$('storefront'))return;
+ renderPublicAgenda();if(!$('storefront'))return;
  const servicesRoot=$('publicServices'),plansRoot=$('publicPlans');servicesRoot.replaceChildren();plansRoot.replaceChildren();
  const safeServices=publicCatalog.servicos??publicServices(BASE_SERVICES);
  for(const s of safeServices){const row=document.createElement('div');row.className='storefront-item';const name=document.createElement('strong');name.textContent=s.nome;const price=document.createElement('strong');price.textContent=formatMoney(s.preco);row.append(name,price);servicesRoot.append(row);}
@@ -407,6 +408,146 @@ function setupBusinessContact(){
  const input=document.createElement('input');input.id='cfgBusinessPhone';input.type='tel';input.inputMode='tel';input.placeholder='(11) 99999-9999';label.append(input);
  const note=document.createElement('p');note.className='muted';note.textContent='Este número será divulgado na página pública. Deixe vazio para não divulgar.';
  $('configForm').querySelector('button[type=submit]').before(label,note);
+}
+
+// Horários livres são divulgados sem nomes, contatos ou dados de reservas.
+// A confirmação é feita pelo administrador, após o pedido pelo WhatsApp.
+let agendaState={ativo:false,horarios:[]},agendaReady=false,stopAgenda=null,selectedAppointment='';
+const agendaRef=()=>doc(db,'fidelidade_gestao','agenda');
+function timeMinutes(s){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(s||''))return -1;const [h,m]=s.split(':').map(Number);return h*60+m;}
+function minutesTime(m){return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
+function clockBR(now=new Date()){return new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);}
+function slotFuture(slot,day=todayBR(),clock=clockBR()){return slot.dia>day||slot.dia===day&&slot.hora>clock;}
+function cleanAgenda(raw){return {ativo:raw?.ativo===true,horarios:Array.isArray(raw?.horarios)?raw.horarios:[]};}
+function visibleAgenda(raw,day=todayBR(),clock=clockBR()){
+ const a=cleanAgenda(raw);return {ativo:a.ativo,horarios:a.ativo?a.horarios.filter(s=>s.status==='livre'&&validDay(s.dia)&&timeMinutes(s.hora)>=0&&timeMinutes(s.fim)>timeMinutes(s.hora)&&slotFuture(s,day,clock)).map(s=>({id:s.id,dia:s.dia,hora:s.hora,fim:s.fim})).sort((a,b)=>(a.dia+a.hora).localeCompare(b.dia+b.hora)):[]};
+}
+function parsePublicAgenda(raw){
+ return {ativo:raw?.ativo===true,horarios:Array.isArray(raw?.horarios)?raw.horarios.filter(s=>typeof s.id==='string'&&s.id===s.dia+'T'+s.hora&&validDay(s.dia)&&timeMinutes(s.hora)>=0&&timeMinutes(s.fim)>timeMinutes(s.hora)).map(s=>({id:s.id,dia:s.dia,hora:s.hora,fim:s.fim})):[]};
+}
+function generateSlots(list,dia,inicio,fim,duration,day=todayBR(),clock=clockBR()){
+ const start=timeMinutes(inicio),end=timeMinutes(fim),step=Number(duration);
+ if(!validDay(dia)||dia<day||start<0||end<=start||![15,20,30,40,45,60,90,120].includes(step)||end-start<step)throw Error('Informe data, início, fim e duração válidos.');
+ const distance=(Date.parse(dia+'T00:00:00Z')-Date.parse(day+'T00:00:00Z'))/86400000;
+ if(distance>180)throw Error('Abra horários para até 180 dias de antecedência.');
+ const result=[...list];let added=0;
+ for(let t=start;t+step<=end;t+=step){const hora=minutesTime(t),endTime=minutesTime(t+step);if(!slotFuture({dia,hora},day,clock))continue;
+  if(list.some(s=>s.dia===dia&&timeMinutes(s.hora)<t+step&&timeMinutes(s.fim)>t))continue;
+  result.push({id:dia+'T'+hora,dia,hora,fim:endTime,status:'livre'});added++;
+ }
+ if(!added)throw Error('Nenhum horário novo disponível. Confira a data e os horários já cadastrados.');
+ if(result.length>500)throw Error('Limite de 500 horários. Remova horários antigos sem agendamentos antes de criar outros.');
+ return {horarios:result,added};
+}
+function pickSlot(list,id){const s=list.find(x=>x.id===id);if(!s)throw Error('Horário não encontrado. Atualize a agenda.');return s;}
+function changeSlot(list,id,operation,details={}){
+ const s=pickSlot(list,id);let next;
+ if(operation==='book'){
+  if(s.status!=='livre'||!slotFuture(s))throw Error('Este horário não está mais disponível.');
+  const nome=String(details.nome||'').trim(),servico=String(details.servico||'').trim();
+  if(nome.length<2||nome.length>100||!servico||servico.length>100)throw Error('Informe nome e serviço.');
+  const telefone=String(details.telefone||'').trim()?normalizePhone(details.telefone):'';
+  next={...s,status:'reservado',nome,telefone,servico};
+ }else if(operation==='release'){
+  if(s.status==='livre')throw Error('Horário já está livre.');next={id:s.id,dia:s.dia,hora:s.hora,fim:s.fim,status:'livre'};
+ }else if(operation==='block'){
+  if(s.status!=='livre')throw Error('Somente horários livres podem ser bloqueados.');next={...s,status:'bloqueado'};
+ }else if(operation==='delete'){
+  if(s.status==='reservado')throw Error('Cancele a reserva antes de remover o horário.');
+  return list.filter(x=>x.id!==id);
+ }else throw Error('Operação inválida.');
+ return list.map(x=>x.id===id?next:x);
+}
+async function writeAgenda(mutator,contactUpdate=null){
+ if(!agendaReady)throw Error('Aguarde o carregamento da agenda.');
+ await runTransaction(db,async tx=>{
+  const ref=agendaRef(),pub=catalogRef(),s=await tx.get(ref),p=await tx.get(pub);
+  const old=cleanAgenda(s.exists()?s.data():{}),next=mutator(old),raw=p.exists()?p.data():{};
+  const phone=contactUpdate===null?String(raw.whatsappComercial||''):contactUpdate;
+  if(next.ativo&&!/^\d{10,11}$/.test(phone))throw Error('Cadastre o WhatsApp comercial antes de ativar os agendamentos.');
+  tx.set(ref,next);tx.set(pub,{agendaPublica:visibleAgenda(next),...(contactUpdate===null?{}:{whatsappComercial:phone})},{merge:true});
+ });
+}
+function setupAgendaAdmin(){
+ if($('agendaPanel'))return;
+ const section=document.createElement('section');section.id='agendaPanel';section.className='panel';section.hidden=true;
+ section.innerHTML=`
+ <div class="heading"><h2>Agendamentos</h2><button type="button" class="secondary" id="agendaClose">Fechar</button></div>
+ <div class="reward"><span>Visibilidade para clientes</span><strong id="agendaStatus" style="font-size:16px">Desativada</strong></div>
+ <form id="agendaSettings"><label class="checkline"><input type="checkbox" id="agendaPublicToggle"> Mostrar agendamento no site dos clientes</label>
+ <label>WhatsApp comercial<input id="agendaPhone" type="tel" inputmode="tel" placeholder="(11) 99999-9999"></label>
+ <p class="muted">Ao ativar, os clientes veem apenas horários livres e solicitam pelo WhatsApp. Você confirma aqui. Ao desativar, a agenda continua disponível somente para você.</p>
+ <button class="primary" type="submit" id="agendaSettingsSave">Salvar visibilidade</button></form>
+ <h3>Disponibilizar horários</h3><form id="agendaGenerate">
+ <label>Dia<input type="date" id="agendaDay" required></label>
+ <div class="actions" style="grid-template-columns:1fr 1fr;margin:0"><label>Das<input type="time" id="agendaStart" value="09:00" required></label><label>Até<input type="time" id="agendaEnd" value="18:00" required></label></div>
+ <label>Duração de cada atendimento<select id="agendaDuration"><option value="15">15 min</option><option value="20">20 min</option><option value="30" selected>30 min</option><option value="40">40 min</option><option value="45">45 min</option><option value="60">1 hora</option><option value="90">1h30</option><option value="120">2 horas</option></select></label>
+ <button type="submit" class="primary" id="agendaGenerateSave">Criar horários</button></form>
+ <h3>Minha agenda</h3><label>Visualizar dia<input type="date" id="agendaFilter"></label><p id="agendaSummary" class="muted"></p><div id="agendaList"></div>
+ <section id="appointmentEditor" class="monthly-area" hidden><h3>Confirmar agendamento</h3><p id="appointmentTime"></p><form id="appointmentForm"><label>Nome do cliente<input id="appointmentName" maxlength="100" required></label><label>WhatsApp (opcional)<input id="appointmentPhone" type="tel"></label><label>Serviço<input id="appointmentService" maxlength="100" required placeholder="Corte, barba..."></label><div class="actions"><button type="submit" class="primary" id="appointmentSave">Confirmar reserva</button><button type="button" class="secondary" id="appointmentClose">Voltar</button></div></form></section>`;
+ $('duePanel').after(section);$('agendaClose').onclick=()=>{$('agendaPanel').hidden=true;$('appointmentEditor').hidden=true;};
+ $('agendaSettings').onsubmit=e=>{e.preventDefault();action(async()=>{const enabled=$('agendaPublicToggle').checked,text=$('agendaPhone').value.trim(),phone=text?normalizePhone(text):'';if(enabled&&!phone)throw Error('Informe seu WhatsApp comercial para permitir pedidos.');await writeAgenda(a=>({...a,ativo:enabled}),phone);notice(enabled?'Agendamento liberado para os clientes.':'Agendamento escondido dos clientes.');});};
+ $('agendaGenerate').onsubmit=e=>{e.preventDefault();action(async()=>{const day=$('agendaDay').value;let added=0;await writeAgenda(a=>{const next=generateSlots(a.horarios,day,$('agendaStart').value,$('agendaEnd').value,$('agendaDuration').value);added=next.added;return {...a,horarios:next.horarios};});$('agendaFilter').value=day;renderAgendaAdmin();notice(added+' horário(s) criado(s).');});};
+ $('agendaFilter').onchange=()=>{$('appointmentEditor').hidden=true;renderAgendaAdmin();};
+ $('appointmentClose').onclick=()=>{$('appointmentEditor').hidden=true;selectedAppointment=''};
+ $('appointmentForm').onsubmit=e=>{e.preventDefault();action(async()=>{const id=selectedAppointment,details={nome:$('appointmentName').value,telefone:$('appointmentPhone').value,servico:$('appointmentService').value};await writeAgenda(a=>({...a,horarios:changeSlot(a.horarios,id,'book',details)}));$('appointmentEditor').hidden=true;selectedAppointment='';notice('Agendamento confirmado. O horário não aparece mais como livre.');});};
+}
+function stopAgendaAdmin(){stopAgenda?.();stopAgenda=null;agendaState={ativo:false,horarios:[]};agendaReady=false;selectedAppointment='';if($('appointmentEditor'))$('appointmentEditor').hidden=true;if($('agendaList'))$('agendaList').replaceChildren();}
+function loadAgendaAdmin(){
+ stopAgenda?.();agendaReady=false;
+ stopAgenda=onSnapshot(agendaRef(),s=>{agendaState=cleanAgenda(s.exists()?s.data():{});agendaReady=true;renderAgendaAdmin();},e=>{agendaReady=false;notice('Não foi possível carregar a agenda: '+errorMessage(e));});
+}
+function openAgendaAdmin(){if(!$('agendaDay').value)$('agendaDay').value=todayBR();$('agendaDay').min=todayBR();if(!$('agendaFilter').value)$('agendaFilter').value=todayBR();$('agendaPhone').value=publicCatalog.whatsapp;$('agendaPublicToggle').checked=agendaState.ativo;renderAgendaAdmin();}
+function editAppointment(s){selectedAppointment=s.id;$('appointmentTime').textContent=formatDay(s.dia)+' · '+s.hora+' às '+s.fim;$('appointmentForm').reset();$('appointmentEditor').hidden=false;$('appointmentEditor').scrollIntoView({behavior:'smooth'});}
+function slotCommand(s,op){
+ const text=op==='release'?(s.status==='reservado'?'Cancelar a reserva e liberar este horário?':'Desbloquear este horário?'):op==='delete'?'Remover este horário da agenda?':'Bloquear este horário para os clientes?';
+ if(!confirm(text))return;action(async()=>{await writeAgenda(a=>({...a,horarios:changeSlot(a.horarios,s.id,op)}));notice('Agenda atualizada.');});
+}
+function renderAgendaAdmin(){
+ const root=$('agendaList');if(!root)return;
+ $('agendaStatus').textContent=agendaState.ativo?'Ativada':'Desativada';
+ if(!busy)$('agendaPublicToggle').checked=agendaState.ativo;
+ for(const id of ['agendaSettingsSave','agendaGenerateSave','appointmentSave'])$(id).disabled=busy||!agendaReady;
+ root.replaceChildren();if(!agendaReady){$('agendaSummary').textContent='Carregando agenda...';return;}
+ const date=$('agendaFilter').value||todayBR(),items=agendaState.horarios.filter(s=>s.dia===date).sort((a,b)=>a.hora.localeCompare(b.hora));
+ $('agendaSummary').textContent=items.filter(s=>s.status==='livre').length+' livres · '+items.filter(s=>s.status==='reservado').length+' confirmados · '+items.filter(s=>s.status==='bloqueado').length+' bloqueados';
+ if(!items.length)return empty(root,'Nenhum horário cadastrado para este dia.');
+ for(const s of items){const box=document.createElement('div');box.className='plan-item';box.style.cssText='flex-wrap:wrap;align-items:flex-start';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=s.hora+' – '+s.fim;const desc=document.createElement('small');desc.textContent=s.status==='reservado'?'Confirmado · '+s.nome+' · '+s.servico+(s.telefone?' · '+s.telefone:''):s.status==='bloqueado'?'Bloqueado':slotFuture(s)?'Livre':'Horário passado';info.append(title,desc);box.append(info);
+ const buttons=document.createElement('div');buttons.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
+ if(s.status==='livre'&&slotFuture(s)){buttons.append(actionButton('Reservar',()=>editAppointment(s)),actionButton('Bloquear',()=>slotCommand(s,'block')));}
+ if(s.status!=='livre')buttons.append(actionButton(s.status==='reservado'?'Cancelar reserva':'Desbloquear',()=>slotCommand(s,'release')));
+ if(s.status!=='reservado')buttons.append(actionButton('Remover',()=>slotCommand(s,'delete')));
+ box.append(buttons);root.append(box);}
+}
+function setupPublicAgenda(){
+ if($('publicAgenda'))return;
+ const section=document.createElement('section');section.className='panel storefront-panel';section.id='publicAgenda';section.hidden=true;
+ section.innerHTML=`<h2>Agendar atendimento</h2><p>Escolha um horário disponível e envie seu pedido. O horário só é confirmado quando o Pedro responder.</p><form id="publicAgendaForm"><label>Data<select id="publicAgendaDay" required></select></label><label>Horário<select id="publicAgendaSlot" required></select></label><label>Serviço<select id="publicAgendaService" required></select></label><label>Seu nome<input id="publicAgendaName" required maxlength="100" autocomplete="given-name"></label><button class="primary" type="submit" id="publicAgendaSend">Solicitar pelo WhatsApp</button></form><p id="publicAgendaInfo" class="muted"></p>`;
+ $('storefront').prepend(section);$('publicAgendaDay').onchange=renderPublicSlots;
+ $('publicAgendaForm').onsubmit=e=>{e.preventDefault();const agenda=publicCatalog.agenda||{},slot=(agenda.horarios||[]).find(s=>s.id===$('publicAgendaSlot').value),nome=$('publicAgendaName').value.trim(),servico=$('publicAgendaService').value;
+ if(!agenda.ativo||!slot||!slotFuture(slot)||nome.length<2||!servico){notice('Selecione um horário válido e informe seu nome.');return;}
+ const href=contactHref('Olá, Pedro! Quero solicitar um agendamento.\nNome: '+nome+'\nServiço: '+servico+'\nData: '+formatDay(slot.dia)+'\nHorário: '+slot.hora+' até '+slot.fim+'\nAguardo sua confirmação.');
+ if(href)window.open(href,'_blank','noopener,noreferrer');else notice('Agendamento indisponível no momento.');
+ };
+}
+function replaceOptions(select,options){
+ const previous=select.value;select.replaceChildren();for(const {value,label} of options){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}if([...select.options].some(o=>o.value===previous))select.value=previous;
+}
+function renderPublicSlots(){
+ if(!$('publicAgenda'))return;const a=publicCatalog.agenda||{},date=$('publicAgendaDay').value;
+ const slots=(a.horarios||[]).filter(s=>s.dia===date&&slotFuture(s));replaceOptions($('publicAgendaSlot'),slots.map(s=>({value:s.id,label:s.hora+' – '+s.fim})));
+ $('publicAgendaSend').disabled=!a.ativo||!slots.length||!publicCatalog.whatsapp||!$('publicAgendaService').options.length;
+}
+function renderPublicAgenda(){
+ const a=publicCatalog.agenda||{};if($('publicAgenda')){const pending=(a.horarios||[]).filter(s=>slotFuture(s));const enabled=a.ativo===true&&!!publicCatalog.whatsapp;
+ $('publicAgenda').hidden=!enabled;if(enabled){
+ replaceOptions($('publicAgendaDay'),[...new Set(pending.map(s=>s.dia))].sort().map(d=>({value:d,label:formatDay(d)})));
+ replaceOptions($('publicAgendaService'),(publicCatalog.servicos??publicServices(BASE_SERVICES)).map(s=>({value:s.nome,label:s.nome+' · '+formatMoney(s.preco)})));
+ $('publicAgendaForm').hidden=!pending.length;$('publicAgendaInfo').textContent=pending.length?'Confirme a disponibilidade pelo WhatsApp.':'Nenhum horário disponível no momento.';renderPublicSlots();
+ }}
+ const card=$('card');if(!card)return;
+ let link=$('cardAgendaLink');if(!link){link=document.createElement('a');link.id='cardAgendaLink';link.className='primary storefront-link';link.style.cssText='display:block;text-align:center;text-decoration:none;padding:13px;border-radius:10px;font-weight:750;margin:12px 0';link.textContent='Agendar atendimento';link.href='./?agenda=1#agendamento';card.prepend(link);}
+ link.hidden=!(a.ativo===true&&publicCatalog.whatsapp);
 }
 
 init().catch(e=>{show(adminMode?'login':'home');$('signIn').disabled=true;notice('Não foi possível conectar ao Firebase. '+errorMessage(e));});
