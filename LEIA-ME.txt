@@ -1,0 +1,9 @@
+CLUBE FIDELIDADE – PEDRO DU CORTE | Atualização completa
+Projeto pedro-du-corte. Administrador: pedroducorte827@gmail.com.
+Publicar usando: firebase deploy --project pedro-du-corte --only firestore:rules,hosting
+Execute node test.mjs antes de publicar. Regras adicionam leitura individual da configuração pública, sem gravação por clientes.
+A configuração é editável: nome, meta (1–30), recompensa, logomarca até 150 KB e mensagem WhatsApp.
+Clientes podem ser editados e excluídos pelo administrador. Exclusão é permanente e pede confirmação.
+Metas vigentes durante um ciclo e recompensas conquistadas são preservadas. A nova regra vale para ciclos futuros.
+Nenhum dado existente é apagado na implantação. Os cartões de clientes continuam com o mesmo link.
+Faça os testes ao vivo após a publicação, incluindo cadastro duplicado, edição, exclusão, logo e configuração.

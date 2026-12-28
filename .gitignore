@@ -1,0 +1,10 @@
+.env
+.env.*
+*.pem
+*.key
+*service-account*.json
+*serviceAccount*.json
+.firebase/
+firebase-debug.log*
+node_modules/
+backup-*/

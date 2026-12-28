@@ -1,0 +1,41 @@
+name: Testar e publicar Clube Fidelidade
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar fidelidade
+        run: |
+          node test.mjs
+          node --check public/app.js
+          node --check public/sw.js
+      - name: Verificar autorização de publicação
+        id: auth
+        env:
+          FIREBASE_AUTH: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PEDRO_DU_CORTE }}
+        run: |
+          if [ -n "$FIREBASE_AUTH" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Testes aprovados. A publicação aguarda a autorização do Firebase."
+          fi
+      - name: Publicar no Firebase Hosting
+        if: steps.auth.outputs.ready == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PEDRO_DU_CORTE }}
+          projectId: pedro-du-corte
+          channelId: live

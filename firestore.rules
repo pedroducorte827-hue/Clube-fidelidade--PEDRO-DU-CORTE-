@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function administrador() {
+      return request.auth != null
+        && request.auth.token.email == 'pedroducorte827@gmail.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    // Mantém o acesso administrativo anteriormente configurado.
+    match /{documento=**} {
+      allow read, write: if administrador();
+    }
+    match /fidelidade_config/publico {
+      allow get: if true;
+    }
+    // Somente consulta individual por link aleatório. Não permite listar ou editar.
+    match /fidelidade_cartoes/{token} {
+      allow get: if token.matches('^[a-f0-9]{32}$');
+    }
+  }
+}
