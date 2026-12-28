@@ -561,7 +561,7 @@ function stampCorrection(old,cfg=DEFAULT_CONFIG){
  return {carimbos:old.carimbos-1,total:old.total-1,recompensas:old.recompensas,meta:old.carimbos===1?cfg.meta:meta,premioCiclo:old.carimbos===1?cfg.premio:premioCiclo,premios:rewardGroups(old)};
 }
 function parseBirthday(text){
- const raw=String(text||'').trim();if(!raw)return '';
+ let raw=String(text||'').trim();if(!raw)return '';if(/^\d{4}$/.test(raw))raw=raw.slice(0,2)+'/'+raw.slice(2);
  const m=/^(\d{1,2})\/(\d{1,2})$/.exec(raw);if(!m)throw Error('Informe o aniversário como DD/MM.');
  const d=String(Number(m[1])).padStart(2,'0'),month=String(Number(m[2])).padStart(2,'0');
  if(!validDay('2000-'+month+'-'+d))throw Error('Data de aniversário inválida.');return month+'-'+d;
@@ -600,7 +600,7 @@ function makeExtraLabel(id,text,type='text',placeholder=''){
  const input=document.createElement('input');input.id=id;input.type=type;input.placeholder=placeholder;label.append(input);return label;
 }
 function addConsent(form,prefix){
- const birthday=makeExtraLabel(prefix+'Birthday','Aniversário (opcional)','text','DD/MM');birthday.querySelector('input').maxLength=5;
+ const birthday=makeExtraLabel(prefix+'Birthday','Aniversário (opcional)','text','DD/MM');const birthdayInput=birthday.querySelector('input');birthdayInput.maxLength=5;birthdayInput.inputMode='numeric';birthdayInput.autocomplete='off';birthdayInput.addEventListener('input',()=>{const digits=birthdayInput.value.replace(/\D/g,'').slice(0,4);birthdayInput.value=digits.length>2?digits.slice(0,2)+'/'+digits.slice(2):digits;});
  const label=document.createElement('label');label.className='checkline';const check=document.createElement('input');check.type='checkbox';check.id=prefix+'Consent';label.append(check,document.createTextNode('Cliente autorizou receber mensagens e promoções pelo WhatsApp'));
  const hint=document.createElement('p');hint.className='muted';hint.textContent='Marque somente após autorização do cliente. Ele poderá cancelar a autorização a qualquer momento.';
  form.querySelector('button[type=submit],button.primary').before(birthday,label,hint);
