@@ -50,7 +50,7 @@ async function init(){
  $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){closeManagement();$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
  $('cfgLogo').onchange=async()=>{const file=$('cfgLogo').files[0];if(!file)return;if(file.size>150*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){notice('Escolha uma imagem PNG, JPEG ou WebP de até 150 KB.');$('cfgLogo').value='';return;}try{logoDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});notice('Logomarca selecionada. Salve as configurações.')}catch{notice('Não foi possível ler a imagem.')}};
  $('removeLogo').onclick=()=>{logoDraft='';$('cfgLogo').value='';notice('A logomarca será removida ao salvar.');};
- $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});const phone=$('cfgBusinessPhone').value.trim();await setDoc(configRef,{...draft,whatsappComercial:phone?normalizePhone(phone):''},{merge:true});notice('Configurações salvas.');})};
+ $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});const phone=$('cfgBusinessPhone').value.trim();await setDoc(configRef,{...draft,whatsappComercial:phone?normalizePhone(phone):'',whatsappComercialV2:true},{merge:true});notice('Configurações salvas.');})};
  const phoneRef=phone=>doc(db,'fidelidade_telefones',phone);
  const legacyRef=phone=>doc(db,'fidelidade_clientes',phone);
  $('register').onsubmit=e=>{e.preventDefault();action(async()=>{const nome=$('name').value.trim();if(nome.length<2)throw Error('Informe o nome do cliente.');const telefone=normalizePhone($('phone').value);const token=cardToken();const id=cardToken();const ref=doc(db,'fidelidade_clientes',id),cardRef=doc(db,'fidelidade_cartoes',token);const state={carimbos:0,recompensas:0,total:0,meta:config.meta,premioCiclo:config.premio,premios:[]};const aniversario=parseBirthday($('newBirthday').value),consent=consentFields($('newConsent').checked);await runTransaction(db,async tx=>{const exists=await tx.get(ref);const cardExists=await tx.get(cardRef);const phone=await tx.get(phoneRef(telefone));const legacy=await tx.get(legacyRef(telefone));if(phone.exists()||(legacy.exists()&&legacy.data().telefone===telefone))throw Error('Já existe um cliente com esse telefone.');if(exists.exists()||cardExists.exists())throw Error('Tente cadastrar novamente.');tx.set(phoneRef(telefone),{cliente:id});tx.set(ref,{nome,telefone,token,...state,aniversario,...consent,criadoEm:serverTimestamp()});tx.set(cardRef,{...state,...publicIdentity(nome,telefone),historico:[]});});$('register').reset();notice('Cliente cadastrado com sucesso. Abra o cadastro para compartilhar o link.');})};
@@ -341,7 +341,8 @@ function renderDue(){
 }
 
 // Vitrine pública: apenas catálogo, preços e contato comercial. Nunca lê cadastros privados.
-let publicCatalog={servicos:null,planos:null,whatsapp:''};
+const DEFAULT_BUSINESS_PHONE='11926487239';
+let publicCatalog={servicos:null,planos:null,whatsapp:DEFAULT_BUSINESS_PHONE};
 let catalogSeeded={servicos:false,planos:false};
 const catalogRef=()=>doc(db,'fidelidade_config','publico');
 function publicServices(list){return (Array.isArray(list)?list:[]).filter(s=>s.ativo!==false&&typeof s.nome==='string'&&s.nome.trim()&&Number.isSafeInteger(s.preco)&&s.preco>=0).slice(0,100).map(s=>({id:String(s.id||''),nome:s.nome.slice(0,80),preco:s.preco}));}
@@ -349,9 +350,10 @@ function publicPlans(list){return (Array.isArray(list)?list:[]).filter(p=>p.ativ
 function parseCatalog(raw={}){
  const servicos=Array.isArray(raw.vitrineServicos)?publicServices(raw.vitrineServicos):null;
  const planos=Array.isArray(raw.vitrinePlanos)?publicPlans(raw.vitrinePlanos.map(p=>({...p,ativo:true}))):null;
- const whatsapp=/^\d{10,11}$/.test(raw.whatsappComercial||'')?raw.whatsappComercial:'';
+ const whatsapp=raw.whatsappComercialV2===true?(/^\d{10,11}$/.test(raw.whatsappComercial||'')?raw.whatsappComercial:''):DEFAULT_BUSINESS_PHONE;
  return {servicos,planos,whatsapp,agenda:parsePublicAgenda(raw.agendaPublica)};
 }
+function displayBusinessPhone(p){return '('+p.slice(0,2)+') '+p.slice(2,-4)+'-'+p.slice(-4);}
 function contactHref(text){return publicCatalog.whatsapp?'https://wa.me/55'+publicCatalog.whatsapp+'?text='+encodeURIComponent(text):'';}
 function seedPublicCatalog(kind,list){
  if(catalogSeeded[kind])return;
@@ -401,7 +403,7 @@ function renderStorefront(){
  $('publicPlansInfo').textContent=publicCatalog.planos?.length?'Escolha um plano e confirme a contratação diretamente com o Pedro.':'Consulte o Pedro sobre os planos disponíveis.';
  const href=contactHref('Olá, Pedro! Gostaria de saber mais sobre seus serviços e o Clube Fidelidade.');
  $('publicContact').hidden=!href;if(href)$('publicContact').href=href;else $('publicContact').removeAttribute('href');
- $('publicContactInfo').textContent=href?'':'O contato comercial será disponibilizado em breve.';
+ $('publicContactInfo').textContent=href?'WhatsApp: '+displayBusinessPhone(publicCatalog.whatsapp):'O contato comercial será disponibilizado em breve.';
 }
 function setupBusinessContact(){
  if($('cfgBusinessPhone'))return;
@@ -464,9 +466,9 @@ async function writeAgenda(mutator,contactUpdate=null){
  await runTransaction(db,async tx=>{
   const ref=agendaRef(),pub=catalogRef(),s=await tx.get(ref),p=await tx.get(pub);
   const old=cleanAgenda(s.exists()?s.data():{}),next=mutator(old),raw=p.exists()?p.data():{};
-  const phone=contactUpdate===null?String(raw.whatsappComercial||''):contactUpdate;
+  const phone=contactUpdate===null?parseCatalog(raw).whatsapp:contactUpdate;
   if(next.ativo&&!/^\d{10,11}$/.test(phone))throw Error('Cadastre o WhatsApp comercial antes de ativar os agendamentos.');
-  tx.set(ref,next);tx.set(pub,{agendaPublica:visibleAgenda(next),...(contactUpdate===null?{}:{whatsappComercial:phone})},{merge:true});
+  tx.set(ref,next);tx.set(pub,{agendaPublica:visibleAgenda(next),...(contactUpdate===null?{}:{whatsappComercial:phone,whatsappComercialV2:true})},{merge:true});
  });
 }
 function setupAgendaAdmin(){
@@ -637,7 +639,7 @@ function paintPublicIdentity(c){
  div.textContent=(name?'Cartão de '+name:'')+(last?' · WhatsApp final '+last:'');div.hidden=!div.textContent;
  let controls=$('publicConsentActions');
  if(!controls){controls=document.createElement('div');controls.id='publicConsentActions';controls.className='actions';card.querySelector('.card').append(controls);}
- controls.hidden=!publicCatalog.whatsapp;controls.replaceChildren();
+ controls.hidden=!publicCatalog.whatsapp;controls.replaceChildren();if(publicCatalog.whatsapp){const contact=document.createElement('a');contact.className='primary storefront-link';contact.style.gridColumn='1 / -1';contact.textContent='WhatsApp do Pedro: '+displayBusinessPhone(publicCatalog.whatsapp);contact.href=contactHref('Olá, Pedro! Gostaria de falar com você.');contact.target='_blank';contact.rel='noopener noreferrer';controls.append(contact);}
  if(publicCatalog.whatsapp){for(const [label,msg] of [['Autorizar mensagens','Olá! Autorizo receber mensagens sobre meu cartão fidelidade, lembretes, aniversário e benefícios do Pedro Du Corte pelo WhatsApp.'],['Cancelar autorização','Olá! Gostaria de cancelar minha autorização para receber mensagens e promoções do Pedro Du Corte pelo WhatsApp.']]){const a=document.createElement('a');a.className='secondary storefront-link';a.textContent=label;a.href=contactHref(msg);a.target='_blank';a.rel='noopener noreferrer';controls.append(a);}}
  if(validToken(token)&&!$('publicQRButton')){const btn=actionButton('Mostrar QR Code',()=>{const box=$('publicQR');box.hidden=!box.hidden;if(!box.hidden)renderQR(box,canonicalCardLink(token));});btn.id='publicQRButton';btn.style.cssText='width:100%;margin:12px 0';const box=document.createElement('div');box.id='publicQR';box.hidden=true;card.querySelector('.card').append(btn,box);}
 }
