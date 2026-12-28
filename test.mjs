@@ -54,3 +54,5 @@ assert.equal(planStatus({...period,cancelado:true},'2027-01-20'),'Cancelado');as
 assert.throws(()=>makeCycle({...plan,ativo:false},'p1','c2','2027-02-15',true));assert.throws(()=>validatePlan({...plan,limite:0}));
 assert.equal(makeCycle(plan,'p1','c2','2027-02-15',true).usados,0);
 console.log('Planos mensais, pagamentos, datas, limites e privacidade: OK.');
+
+await import('./test-management.mjs');
