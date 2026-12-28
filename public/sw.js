@@ -1,4 +1,4 @@
-const CACHE='pedro-fidelidade-v8';const STATIC=['./','./index.html','./style.css','./app.js','./logic.mjs','./monthly.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='pedro-fidelidade-v9';const STATIC=['./','./index.html','./style.css','./app.js','./logic.mjs','./monthly.mjs','./manifest.webmanifest','./admin/','./admin.webmanifest','./admin-install.js','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(STATIC)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('pedro-fidelidade-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith(fetch(e.request).catch(async()=>{const cache=await caches.open(CACHE);return await cache.match(e.request)|| (e.request.mode==='navigate'?await cache.match('./index.html'):Response.error());}));});
