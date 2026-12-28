@@ -22,35 +22,35 @@ function renderClients(){const q=$('search').value.trim().toLowerCase();const ro
 function renderDetail(){const c=clients.find(c=>c.id===selectedId);if(!c){$('details').hidden=true;return;}$('details').hidden=false;$('detailName').textContent=c.nome;$('detailPhone').textContent=c.telefone+(c.ultimoAtendimento?.toMillis?' · Último atendimento: '+dateFormat.format(c.ultimoAtendimento.toMillis()):'');$('detailCount').textContent=c.carimbos;$('detailRewards').textContent=c.recompensas;const cy=cycle(c,config);$('detailGoal').textContent=cy.meta;renderStamps('detailStamps',c.carimbos,cy.meta);$('detailRewardNames').textContent=rewardNames(c);$('redeem').textContent=c.recompensas?'Resgatar: '+rewardGroups(c)[0].nome:'Resgatar recompensa';$('deleteClient').textContent=c.excluindo?'Concluir exclusão':'Excluir cliente';$('deletePending').hidden=!c.excluindo;renderClientPlan(c);updateButtons();}
 let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
 function openClient(id){selectedId=id;renderDetail();const c=clients.find(c=>c.id===id);if(c){$('editName').value=c.nome;$('editPhone').value=c.telefone;$('planStart').value=todayBR();$('planPaid').checked=false;$('assignPlanBox').open=false;refreshPlanOptions(c.plano?.planoId);}stopHistory?.();$('history').replaceChildren();empty($('history'),'Carregando histórico…');stopHistory=onSnapshot(query(collection(db,'fidelidade_clientes',id,'historico'),orderBy('data','desc')),s=>renderHistory('history',s.docs.map(d=>d.data())),e=>notice(errorMessage(e)));$('details').scrollIntoView({behavior:'smooth',block:'start'});}
-function resetAdmin(){resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
+function resetAdmin(){catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
 function rewardNames(c){return rewardGroups(c).map(p=>p.quantidade+' × '+p.nome).join(' · ');}
 function paintCard(){if(!activeCard)return;const c=activeCard;const cy=cycle(c,config);show('card');$('cardCount').textContent=c.carimbos;$('cardGoal').textContent=cy.meta;$('rewardCount').textContent=c.recompensas;renderStamps('stamps',c.carimbos,cy.meta);$('cardMessage').textContent=c.recompensas?'Você tem recompensa disponível!':'Faltam '+(cy.meta-c.carimbos)+' carimbos para ganhar: '+cy.premioCiclo;$('cardRewardNames').textContent=rewardNames(c);renderHistory('cardHistory',c.historico||[]);renderCustomerPlan(c.plano);}
 function paintConfig(){document.title='Clube Fidelidade | '+config.nome;$('brandName').textContent=config.nome.toUpperCase();$('footerName').textContent=config.nome;const mark=$('brandmark');mark.replaceChildren();if(config.logo){const image=document.createElement('img');image.src=config.logo;image.alt='Logomarca';mark.append(image)}else mark.textContent='✂';$('welcomeRule').textContent='A cada '+config.meta+' atendimentos válidos, você ganha: '+config.premio+'.';renderStamps('sample',0,config.meta);if(activeCard)paintCard();if(adminMode&&clients.length)renderClients();}
-function loadSettings(){ $('cfgName').value=config.nome;$('cfgGoal').value=config.meta;$('cfgReward').value=config.premio;$('cfgMessage').value=config.mensagem;logoDraft=config.logo;$('cfgLogo').value=''; }
+function loadSettings(){ $('cfgName').value=config.nome;$('cfgGoal').value=config.meta;$('cfgReward').value=config.premio;$('cfgMessage').value=config.mensagem;logoDraft=config.logo;$('cfgLogo').value='';if($('cfgBusinessPhone'))$('cfgBusinessPhone').value=publicCatalog.whatsapp; }
 async function init(){
- if(!adminMode&&!token){renderStamps('sample',0);show('home');}
+ if(!adminMode&&!token){setupPublicHome();renderStamps('sample',0);show('home');}
  const version='13.5.1';const base='https://www.gstatic.com/firebasejs/'+version+'/firebase-';
  const [appSDK,authSDK,storeSDK]=await Promise.all([import(base+'app.js'),import(base+'auth.js'),import(base+'firestore.js')]);
  const app=appSDK.initializeApp({apiKey:'AIzaSyDQzx852vAcE9_Ij5W_f1ZKrQ3ui5FWzNI',authDomain:'pedro-du-corte.firebaseapp.com',projectId:'pedro-du-corte',storageBucket:'pedro-du-corte.firebasestorage.app',messagingSenderId:'1029820741223',appId:'1:1029820741223:web:5296027d0f26dcc19406c2'});
  ({doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,setDoc}=storeSDK);({signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider}=authSDK);
  db=storeSDK.getFirestore(app);
  const configRef=doc(db,'fidelidade_config','publico');
- onSnapshot(configRef,s=>{try{config=validateConfig(s.exists()?s.data():DEFAULT_CONFIG);configReady=true;paintConfig();updateButtons()}catch(e){notice(errorMessage(e))}},e=>{if(adminMode)notice('Não foi possível carregar as configurações: '+errorMessage(e));});
+ onSnapshot(configRef,s=>{try{config=validateConfig(s.exists()?s.data():DEFAULT_CONFIG);publicCatalog=parseCatalog(s.exists()?s.data():{});configReady=true;paintConfig();renderStorefront();updateButtons()}catch(e){notice(errorMessage(e))}},e=>{if(adminMode)notice('Não foi possível carregar as configurações: '+errorMessage(e));});
  if(!adminMode){
   if(!token)return;
-  if(!validToken(token)){show('home');notice('Link do cartão inválido. Solicite um novo ao barbeiro.');return;}
-  onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){activeCard=null;show('home');renderStamps('sample',0);notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{show('home');notice(errorMessage(e))});return;
+  if(!validToken(token)){setupPublicHome();show('home');notice('Link do cartão inválido. Solicite um novo ao barbeiro.');return;}
+  onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){activeCard=null;setupPublicHome();show('home');renderStamps('sample',0);notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
  }
  $('mode').textContent='Administração';auth=authSDK.getAuth(app);
  authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadPlans();loadManagement();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));renderClients();},e=>notice(errorMessage(e)));});
  authSDK.getRedirectResult(auth).catch(e=>notice(errorMessage(e)));
  $('signIn').onclick=async()=>{clearNotice();$('signIn').disabled=true;try{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});try{await signInWithPopup(auth,provider)}catch(e){if(e.code==='auth/popup-blocked')await signInWithRedirect(auth,provider);else throw e}}catch(e){notice(errorMessage(e))}finally{$('signIn').disabled=false}};
  $('logout').onclick=()=>action(async()=>{await signOut(auth);notice('Sessão encerrada.')});
- setupManagement();bindMonthly();
+ setupManagement();setupBusinessContact();bindMonthly();
  $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){closeManagement();$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
  $('cfgLogo').onchange=async()=>{const file=$('cfgLogo').files[0];if(!file)return;if(file.size>150*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){notice('Escolha uma imagem PNG, JPEG ou WebP de até 150 KB.');$('cfgLogo').value='';return;}try{logoDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});notice('Logomarca selecionada. Salve as configurações.')}catch{notice('Não foi possível ler a imagem.')}};
  $('removeLogo').onclick=()=>{logoDraft='';$('cfgLogo').value='';notice('A logomarca será removida ao salvar.');};
- $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});await setDoc(configRef,draft);notice('Configurações salvas.');})};
+ $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});const phone=$('cfgBusinessPhone').value.trim();await setDoc(configRef,{...draft,whatsappComercial:phone?normalizePhone(phone):''},{merge:true});notice('Configurações salvas.');})};
  const phoneRef=phone=>doc(db,'fidelidade_telefones',phone);
  const legacyRef=phone=>doc(db,'fidelidade_clientes',phone);
  $('register').onsubmit=e=>{e.preventDefault();action(async()=>{const nome=$('name').value.trim();if(nome.length<2)throw Error('Informe o nome do cliente.');const telefone=normalizePhone($('phone').value);const token=cardToken();const id=cardToken();const ref=doc(db,'fidelidade_clientes',id),cardRef=doc(db,'fidelidade_cartoes',token);const state={carimbos:0,recompensas:0,total:0,meta:config.meta,premioCiclo:config.premio,premios:[]};await runTransaction(db,async tx=>{const exists=await tx.get(ref);const cardExists=await tx.get(cardRef);const phone=await tx.get(phoneRef(telefone));const legacy=await tx.get(legacyRef(telefone));if(phone.exists()||(legacy.exists()&&legacy.data().telefone===telefone))throw Error('Já existe um cliente com esse telefone.');if(exists.exists()||cardExists.exists())throw Error('Tente cadastrar novamente.');tx.set(phoneRef(telefone),{cliente:id});tx.set(ref,{nome,telefone,token,...state,criadoEm:serverTimestamp()});tx.set(cardRef,{...state,historico:[]});});$('register').reset();notice('Cliente cadastrado com sucesso. Abra o cadastro para compartilhar o link.');})};
@@ -121,7 +121,7 @@ function editPlan(p=null){
  editingPlan=p?.id||null;$('planFormTitle').textContent=p?'Editar plano':'Criar plano';$('planName').value=p?.nome||'';$('planPrice').value=p?(p.preco/100).toFixed(2).replace('.',','):'';$('planLimit').value=p?.limite||'';$('planService').value=p?.servico||'Corte';$('planStamp').checked=p?.carimba??true;$('planActive').checked=p?.ativo??true;
  if(p)$('planForm').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function loadPlans(){stopPlans?.();stopPlans=onSnapshot(collection(db,'fidelidade_planos'),snap=>{plans=snap.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));planReady=true;renderPlans()},e=>notice(errorMessage(e)));}
+function loadPlans(){stopPlans?.();stopPlans=onSnapshot(collection(db,'fidelidade_planos'),{includeMetadataChanges:true},snap=>{plans=snap.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));planReady=true;renderPlans();if(!snap.metadata?.fromCache&&!snap.metadata?.hasPendingWrites)seedPublicCatalog('planos',plans)},e=>notice(errorMessage(e)));}
 function percentUsed(p){return Math.max(0,Math.min(100,Math.round(100*p.usados/p.limite)))+'%';}
 function renderClientPlan(c){
  const p=c?.plano;$('clientPlanUsage').hidden=!p;
@@ -142,7 +142,7 @@ function bindMonthly(){
  $('togglePlans').onclick=()=>{$('plansPanel').hidden=!$('plansPanel').hidden;if(!$('plansPanel').hidden){closeManagement();$('settings').hidden=true;editPlan();$('plansPanel').scrollIntoView({behavior:'smooth'});}};
  $('closePlans').onclick=()=>{$('plansPanel').hidden=true};
  $('newPlan').onclick=()=>editPlan();
- $('planForm').onsubmit=e=>{e.preventDefault();const id=editingPlan||cardToken();action(async()=>{const data=validatePlan({nome:$('planName').value,preco:parseMoneyBR($('planPrice').value),limite:$('planLimit').value,servico:$('planService').value,carimba:$('planStamp').checked,ativo:$('planActive').checked});await setDoc(doc(db,'fidelidade_planos',id),{...data,atualizadoEm:serverTimestamp()});editPlan();notice('Plano mensal salvo. Assinaturas existentes permanecem com as condições contratadas.');})};
+ $('planForm').onsubmit=e=>{e.preventDefault();const id=editingPlan||cardToken();action(async()=>{const data=validatePlan({nome:$('planName').value,preco:parseMoneyBR($('planPrice').value),limite:$('planLimit').value,servico:$('planService').value,carimba:$('planStamp').checked,ativo:$('planActive').checked});await runTransaction(db,async tx=>{const ref=catalogRef(),snap=await tx.get(ref);const raw=snap.exists()?snap.data():{};const current=Array.isArray(raw.vitrinePlanos)?raw.vitrinePlanos.map(p=>({...p,ativo:true})):plans;const list=publicPlans([...current.filter(p=>p.id!==id),{id,...data}]);tx.set(doc(db,'fidelidade_planos',id),{...data,atualizadoEm:serverTimestamp()});tx.set(ref,{vitrinePlanos:list},{merge:true});});editPlan();notice('Plano mensal salvo. Assinaturas existentes permanecem com as condições contratadas.');})};
  $('assignPlan').onsubmit=e=>{
   e.preventDefault();const c=clients.find(x=>x.id===selectedId);if(!c||c.excluindo)return;
   const planId=$('choosePlan').value,start=$('planStart').value,paid=$('planPaid').checked;
@@ -271,7 +271,7 @@ function setupManagement(){
  $('serviceNew').onclick=()=>editService();
  $('serviceForm').onsubmit=e=>{
   e.preventDefault();const id=editingService||cardToken();
-  action(async()=>{if(!servicesReady)throw Error('Aguarde a tabela de preços.');const s=validService({id,nome:$('serviceName').value,preco:parseMoneyBR($('servicePrice').value),ativo:$('serviceActive').checked});const ref=doc(db,'fidelidade_gestao','servicos');await runTransaction(db,async tx=>{const d=await tx.get(ref);const list=d.exists()?d.data().itens:BASE_SERVICES;if(!Array.isArray(list))throw Error('Tabela de serviços inválida.');if(!list.some(x=>x.id===id)&&list.length>=100)throw Error('Limite de 100 serviços.');tx.set(ref,{itens:[...list.filter(x=>x.id!==id),s]});});editService();notice('Serviço salvo.');});
+  action(async()=>{if(!servicesReady)throw Error('Aguarde a tabela de preços.');const s=validService({id,nome:$('serviceName').value,preco:parseMoneyBR($('servicePrice').value),ativo:$('serviceActive').checked});const ref=doc(db,'fidelidade_gestao','servicos');await runTransaction(db,async tx=>{const d=await tx.get(ref);const list=d.exists()?d.data().itens:BASE_SERVICES;if(!Array.isArray(list))throw Error('Tabela de serviços inválida.');if(!list.some(x=>x.id===id)&&list.length>=100)throw Error('Limite de 100 serviços.');const next=[...list.filter(x=>x.id!==id),s];tx.set(ref,{itens:next});tx.set(catalogRef(),{vitrineServicos:publicServices(next)},{merge:true});});editService();notice('Serviço salvo.');});
  };
  $('financeType').onchange=()=>{ $('financeServiceLabel').hidden=$('financeType').value!=='servico';if($('financeType').value==='servico')fillSale();else{$('financeDescription').value='';$('financeValue').value='';} };
  $('financeService').onchange=fillSale;
@@ -294,7 +294,7 @@ function resetManagement(){
  if($('financeList')){$('financeList').replaceChildren();$('serviceCatalog').replaceChildren();$('dueList').replaceChildren();}
 }
 function loadManagement(){
- stopServices?.();servicesReady=false;stopServices=onSnapshot(doc(db,'fidelidade_gestao','servicos'),s=>{services=s.exists()&&Array.isArray(s.data().itens)?s.data().itens:BASE_SERVICES.map(x=>({...x}));servicesReady=true;renderServices();refreshServices();},e=>{servicesReady=false;notice('Não foi possível carregar serviços: '+errorMessage(e));});
+ stopServices?.();servicesReady=false;stopServices=onSnapshot(doc(db,'fidelidade_gestao','servicos'),{includeMetadataChanges:true},s=>{services=s.exists()&&Array.isArray(s.data().itens)?s.data().itens:BASE_SERVICES.map(x=>({...x}));servicesReady=true;renderServices();refreshServices();if(!s.metadata?.fromCache&&!s.metadata?.hasPendingWrites)seedPublicCatalog('servicos',services);},e=>{servicesReady=false;notice('Não foi possível carregar serviços: '+errorMessage(e));});
 }
 function editService(s=null){
  editingService=s?.id||null;$('serviceFormTitle').textContent=s?'Editar serviço':'Novo serviço';$('serviceName').value=s?.nome||'';$('servicePrice').value=s?(s.preco/100).toFixed(2).replace('.',','):'';$('serviceActive').checked=s?.ativo??true;if(s)$('serviceForm').scrollIntoView({behavior:'smooth'});
@@ -336,6 +336,77 @@ function renderDue(){
  for(const [g,id] of [['vencido','dueExpired'],['pendente','duePending'],['proximo','dueSoon']])$(id).textContent=rows.filter(x=>x.g===g).length;
  if(!rows.length)return empty(root,'Nenhum plano vencido, pendente ou próximo do vencimento.');
  for(const {c,g} of rows.sort((a,b)=>a.c.plano.fim.localeCompare(b.c.plano.fim))){const p=c.plano,row=document.createElement('div');row.className='plan-item';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=c.nome;const desc=document.createElement('small');desc.textContent=({vencido:'Vencido',pendente:'Pagamento pendente',proximo:'Vence em breve'})[g]+' · '+p.nome+' · renovação em '+formatDay(p.fim);info.append(title,desc);row.append(info,actionButton('Abrir',()=>{closeManagement();openClient(c.id)}));root.append(row);}
+}
+
+// Vitrine pública: apenas catálogo, preços e contato comercial. Nunca lê cadastros privados.
+let publicCatalog={servicos:null,planos:null,whatsapp:''};
+let catalogSeeded={servicos:false,planos:false};
+const catalogRef=()=>doc(db,'fidelidade_config','publico');
+function publicServices(list){return (Array.isArray(list)?list:[]).filter(s=>s.ativo!==false&&typeof s.nome==='string'&&s.nome.trim()&&Number.isSafeInteger(s.preco)&&s.preco>=0).slice(0,100).map(s=>({id:String(s.id||''),nome:s.nome.slice(0,80),preco:s.preco}));}
+function publicPlans(list){return (Array.isArray(list)?list:[]).filter(p=>p.ativo===true&&typeof p.nome==='string'&&p.nome.trim()&&Number.isSafeInteger(p.preco)&&p.preco>=0&&Number.isInteger(p.limite)&&p.limite>=1&&p.limite<=100&&['Corte','Barba','Corte ou barba','Corte + barba'].includes(p.servico)).slice(0,100).map(p=>({id:String(p.id||''),nome:p.nome.slice(0,80),preco:p.preco,limite:p.limite,servico:p.servico,carimba:p.carimba===true}));}
+function parseCatalog(raw={}){
+ const servicos=Array.isArray(raw.vitrineServicos)?publicServices(raw.vitrineServicos):null;
+ const planos=Array.isArray(raw.vitrinePlanos)?publicPlans(raw.vitrinePlanos.map(p=>({...p,ativo:true}))):null;
+ const whatsapp=/^\d{10,11}$/.test(raw.whatsappComercial||'')?raw.whatsappComercial:'';
+ return {servicos,planos,whatsapp};
+}
+function contactHref(text){return publicCatalog.whatsapp?'https://wa.me/55'+publicCatalog.whatsapp+'?text='+encodeURIComponent(text):'';}
+function seedPublicCatalog(kind,list){
+ if(catalogSeeded[kind])return;
+ catalogSeeded[kind]=true;const key=kind==='servicos'?'vitrineServicos':'vitrinePlanos';
+ const safe=kind==='servicos'?publicServices(list):publicPlans(list);
+ runTransaction(db,async tx=>{const r=catalogRef(),s=await tx.get(r);const data=s.exists()?s.data():{};if(!Array.isArray(data[key]))tx.set(r,{[key]:safe},{merge:true});}).catch(e=>{catalogSeeded[kind]=false;notice('Não foi possível sincronizar a vitrine: '+errorMessage(e));});
+}
+function cardTokenFromText(text){
+ const input=String(text||'').trim();if(validToken(input))return input;
+ try{const u=new URL(input);if(u.protocol!=='https:'||!['pedro-du-corte.web.app','pedro-du-corte.firebaseapp.com'].includes(u.hostname))return '';const t=new URLSearchParams(u.hash.slice(1)).get('cartao');return validToken(t)?t:'';}catch{return '';}
+}
+function setupPublicHome(){
+ const home=$('home');if($('storefront'))return;
+ home.classList.add('storefront-home');
+ const style=document.createElement('style');style.textContent=`
+ .storefront-home{max-width:900px;margin:24px auto;background:transparent;border:0;padding:0;box-shadow:none}
+ .storefront-hero{padding:clamp(24px,6vw,48px);border:1px solid #66502a;border-radius:22px;background:radial-gradient(ellipse at 95% 0,#45331b,#1d1913 48%,#181818);margin-bottom:18px}
+ .storefront-hero h1{font-size:clamp(34px,7vw,54px);max-width:640px}
+ .storefront-hero .stamps{max-width:430px;gap:8px}.storefront-hero .stamp{max-width:65px}
+ .storefront-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .storefront-item{padding:16px;border:1px solid #3d3529;border-radius:14px;background:#191917;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+ .storefront-item strong:last-child{color:#e4ba67;white-space:nowrap}
+ .storefront-plan{padding:20px;background:linear-gradient(145deg,#29241b,#1b1b19);border:1px solid #66502a;border-radius:16px}
+ .storefront-plan h3{margin:0}.storefront-plan .plan-price{color:#edca80;font-size:26px;font-weight:800;margin:5px 0 12px}.storefront-plan .plan-price small{font-size:13px;font-weight:500;color:#b4afa5}
+ .storefront-link{display:block;text-align:center;text-decoration:none;padding:13px;border-radius:10px;font-weight:750;margin-top:12px}
+ .storefront-panel{margin:0 0 18px}.storefront-panel h2{font-size:clamp(20px,4vw,27px)}
+ @media(max-width:540px){.storefront-grid{grid-template-columns:1fr}.storefront-home{padding:0}.storefront-item{padding:13px}}
+ `;document.head.append(style);
+ const hero=document.createElement('div');hero.className='storefront-hero';while(home.firstChild)hero.append(home.firstChild);home.append(hero);
+ const oldHint=hero.querySelector('p:last-child');if(oldHint)oldHint.textContent='Acumule carimbos a cada atendimento válido e acompanhe seus benefícios no cartão digital.';
+ const wrap=document.createElement('div');wrap.id='storefront';wrap.innerHTML=`
+ <section class="panel storefront-panel"><h2>Serviços e preços</h2><div id="publicServices" class="storefront-grid"></div></section>
+ <section class="panel storefront-panel"><h2>Planos mensais</h2><div id="publicPlans" class="storefront-grid"></div><p id="publicPlansInfo" class="muted"></p></section>
+ <section class="panel storefront-panel"><h2>Faça parte do clube</h2><p>Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.</p><a id="publicContact" class="primary storefront-link" target="_blank" rel="noopener noreferrer" hidden>Falar pelo WhatsApp</a><p id="publicContactInfo" class="muted"></p></section>
+ <section class="panel storefront-panel"><h2>Já sou cliente</h2><p>Abra o seu cartão individual com o link que recebeu pelo WhatsApp.</p><form id="publicCardForm"><label>Link do seu cartão<input id="publicCardLink" placeholder="Cole aqui o seu link individual" autocomplete="off" required></label><button class="primary" type="submit">Acessar meu cartão</button></form></section>`;
+ home.append(wrap);
+ $('publicCardForm').onsubmit=e=>{e.preventDefault();const t=cardTokenFromText($('publicCardLink').value);if(!t){notice('Cole o link individual do Clube Fidelidade que recebeu do Pedro.');return;}const u=new URL(location.href);u.search='';u.hash='cartao='+t;if(location.pathname!=='/')u.pathname='/';if(u.pathname===location.pathname&&u.search===location.search){location.hash=u.hash;location.reload();}else location.assign(u.href);};
+ renderStorefront();
+}
+function renderStorefront(){
+ if(!$('storefront'))return;
+ const servicesRoot=$('publicServices'),plansRoot=$('publicPlans');servicesRoot.replaceChildren();plansRoot.replaceChildren();
+ const safeServices=publicCatalog.servicos??publicServices(BASE_SERVICES);
+ for(const s of safeServices){const row=document.createElement('div');row.className='storefront-item';const name=document.createElement('strong');name.textContent=s.nome;const price=document.createElement('strong');price.textContent=formatMoney(s.preco);row.append(name,price);servicesRoot.append(row);}
+ if(!safeServices.length)empty(servicesRoot,'Consulte os serviços disponíveis com o Pedro.');
+ for(const p of publicCatalog.planos||[]){const card=document.createElement('article');card.className='storefront-plan';const name=document.createElement('h3');name.textContent=p.nome;const price=document.createElement('div');price.className='plan-price';price.textContent=formatMoney(p.preco);const per=document.createElement('small');per.textContent=' / mês';price.append(per);const includes=document.createElement('p');includes.textContent=p.limite+' atendimento(s) por mês · '+p.servico+(p.carimba?' · Também acumula carimbos':'');card.append(name,price,includes);const href=contactHref('Olá, Pedro! Tenho interesse no plano mensal '+p.nome+' ('+formatMoney(p.preco)+' / mês).');if(href){const a=document.createElement('a');a.className='primary storefront-link';a.textContent='Quero este plano';a.href=href;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}plansRoot.append(card);}
+ $('publicPlansInfo').textContent=publicCatalog.planos?.length?'Escolha um plano e confirme a contratação diretamente com o Pedro.':'Consulte o Pedro sobre os planos disponíveis.';
+ const href=contactHref('Olá, Pedro! Gostaria de saber mais sobre seus serviços e o Clube Fidelidade.');
+ $('publicContact').hidden=!href;if(href)$('publicContact').href=href;else $('publicContact').removeAttribute('href');
+ $('publicContactInfo').textContent=href?'':'O contato comercial será disponibilizado em breve.';
+}
+function setupBusinessContact(){
+ if($('cfgBusinessPhone'))return;
+ const label=document.createElement('label');label.textContent='WhatsApp comercial (público)';
+ const input=document.createElement('input');input.id='cfgBusinessPhone';input.type='tel';input.inputMode='tel';input.placeholder='(11) 99999-9999';label.append(input);
+ const note=document.createElement('p');note.className='muted';note.textContent='Este número será divulgado na página pública. Deixe vazio para não divulgar.';
+ $('configForm').querySelector('button[type=submit]').before(label,note);
 }
 
 init().catch(e=>{show(adminMode?'login':'home');$('signIn').disabled=true;notice('Não foi possível conectar ao Firebase. '+errorMessage(e));});
