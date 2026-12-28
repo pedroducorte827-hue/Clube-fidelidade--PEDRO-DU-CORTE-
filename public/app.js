@@ -15,14 +15,14 @@ function renderStamps(id,count,goal=config.meta){const root=$(id);root.replaceCh
 function empty(root,msg){const p=document.createElement('p');p.className='empty';p.textContent=msg;root.append(p);}
 function renderHistory(id,events){const root=$(id);root.replaceChildren();if(!events.length)return empty(root,'Nenhum atendimento registrado.');for(const e of events){const row=document.createElement('div');row.className='event';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=e.tipo==='resgate'?(e.recompensa||'Corte grátis')+' resgatado':e.tipo==='plano_uso'?'Plano: '+e.servico:e.tipo==='plano_novo'?'Plano vinculado: '+e.servico:e.tipo==='plano_pagamento'?'Pagamento do plano atualizado':e.tipo==='plano_cancelado'?'Plano cancelado':e.servico||'Atendimento';const date=document.createElement('small');const raw=e.data?.toMillis?.()??e.data;date.textContent=Number.isFinite(raw)?dateFormat.format(raw):'Data indisponível';info.append(title,date);const qty=document.createElement('span');qty.textContent=e.tipo==='plano_uso'?(e.carimbou?(e.premio?'+1 prêmio':'+1 carimbo'):'1 uso'):e.tipo?.startsWith('plano_')?'':e.tipo==='resgate'?'−1 prêmio':e.premio?'+1 prêmio':'+1 carimbo';row.append(info,qty);root.append(row);}}
 function errorMessage(e){const code=e?.code||'';if(code.includes('permission-denied'))return 'Acesso não autorizado. Confira as regras de segurança do Firebase.';if(code.includes('unavailable'))return 'Sem conexão com o banco. Tente novamente.';if(code.includes('popup-closed'))return 'Login cancelado. Tente novamente.';if(code.includes('unauthorized-domain'))return 'Domínio não autorizado no Firebase Authentication.';if(code.includes('operation-not-allowed'))return 'Ative o login pelo Google no Firebase.';return e?.message||'Erro inesperado. Tente novamente.'}
-function updateButtons(){const c=clients.find(c=>c.id===selectedId);updatePlanButtons(c);const unavailable=busy||!c||!!c.excluindo||!configReady;$('editClient').querySelector('button').disabled=unavailable;$('configForm').querySelector('button[type=submit]').disabled=busy||!configReady;$('stamp').disabled=unavailable;$('redeem').disabled=unavailable||!c?.recompensas;$('copy').disabled=unavailable;$('whatsapp').disabled=unavailable;$('deleteClient').disabled=busy||!c;$('register').querySelector('button').disabled=busy||!configReady;$('logout').disabled=busy;}
+function updateButtons(){const c=clients.find(c=>c.id===selectedId);updatePlanButtons(c);const unavailable=busy||!c||!!c.excluindo||!configReady;$('editClient').querySelector('button').disabled=unavailable;$('configForm').querySelector('button[type=submit]').disabled=busy||!configReady;$('stamp').disabled=unavailable;$('redeem').disabled=unavailable||!c?.recompensas;$('copy').disabled=unavailable;$('whatsapp').disabled=unavailable;$('deleteClient').disabled=busy||!c;$('register').querySelector('button').disabled=busy||!configReady;$('logout').disabled=busy;if($('financeSave'))$('financeSave').disabled=busy||!financeReady;if($('serviceSave'))$('serviceSave').disabled=busy||!servicesReady;}
 async function action(fn){if(busy)return;busy=true;clearNotice();updateButtons();try{await fn()}catch(e){notice(errorMessage(e))}finally{busy=false;updateButtons()}}
 function linkFor(t){const u=new URL(location.href);u.search='';u.hash='cartao='+t;return u.href;}
-function renderClients(){const q=$('search').value.trim().toLowerCase();const root=$('list');root.replaceChildren();$('total').textContent=clients.length;$('totalStamps').textContent=clients.reduce((n,c)=>n+c.carimbos,0);$('totalRewards').textContent=clients.reduce((n,c)=>n+c.recompensas,0);const filtered=clients.filter(c=>c.nome.toLowerCase().includes(q)||c.telefone.includes(q));if(!filtered.length)empty(root,q?'Nenhum cliente encontrado.':'Cadastre seu primeiro cliente.');for(const c of filtered){const item=document.createElement('div');item.className='client';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.nome;const meta=document.createElement('small');meta.textContent=c.excluindo?'Exclusão pendente — abra para concluir':c.telefone+' · '+c.carimbos+'/'+cycle(c,config).meta+' · '+c.recompensas+' prêmio(s)'+(c.plano?' · '+planStatus(c.plano):'');info.append(name,meta);const btn=document.createElement('button');btn.className='secondary';btn.textContent='Abrir';btn.onclick=()=>openClient(c.id);item.append(info,btn);root.append(item);} if(selectedId)renderDetail();}
+function renderClients(){const q=$('search').value.trim().toLowerCase();const root=$('list');root.replaceChildren();$('total').textContent=clients.length;$('totalStamps').textContent=clients.reduce((n,c)=>n+c.carimbos,0);$('totalRewards').textContent=clients.reduce((n,c)=>n+c.recompensas,0);const filtered=clients.filter(c=>c.nome.toLowerCase().includes(q)||c.telefone.includes(q));if(!filtered.length)empty(root,q?'Nenhum cliente encontrado.':'Cadastre seu primeiro cliente.');for(const c of filtered){const item=document.createElement('div');item.className='client';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.nome;const meta=document.createElement('small');meta.textContent=c.excluindo?'Exclusão pendente — abra para concluir':c.telefone+' · '+c.carimbos+'/'+cycle(c,config).meta+' · '+c.recompensas+' prêmio(s)'+(c.plano?' · '+planStatus(c.plano):'');info.append(name,meta);const btn=document.createElement('button');btn.className='secondary';btn.textContent='Abrir';btn.onclick=()=>openClient(c.id);item.append(info,btn);root.append(item);} if(selectedId)renderDetail();renderDue();}
 function renderDetail(){const c=clients.find(c=>c.id===selectedId);if(!c){$('details').hidden=true;return;}$('details').hidden=false;$('detailName').textContent=c.nome;$('detailPhone').textContent=c.telefone+(c.ultimoAtendimento?.toMillis?' · Último atendimento: '+dateFormat.format(c.ultimoAtendimento.toMillis()):'');$('detailCount').textContent=c.carimbos;$('detailRewards').textContent=c.recompensas;const cy=cycle(c,config);$('detailGoal').textContent=cy.meta;renderStamps('detailStamps',c.carimbos,cy.meta);$('detailRewardNames').textContent=rewardNames(c);$('redeem').textContent=c.recompensas?'Resgatar: '+rewardGroups(c)[0].nome:'Resgatar recompensa';$('deleteClient').textContent=c.excluindo?'Concluir exclusão':'Excluir cliente';$('deletePending').hidden=!c.excluindo;renderClientPlan(c);updateButtons();}
-let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,orderBy,limit,getDocsFromServer,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
+let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
 function openClient(id){selectedId=id;renderDetail();const c=clients.find(c=>c.id===id);if(c){$('editName').value=c.nome;$('editPhone').value=c.telefone;$('planStart').value=todayBR();$('planPaid').checked=false;$('assignPlanBox').open=false;refreshPlanOptions(c.plano?.planoId);}stopHistory?.();$('history').replaceChildren();empty($('history'),'Carregando histórico…');stopHistory=onSnapshot(query(collection(db,'fidelidade_clientes',id,'historico'),orderBy('data','desc')),s=>renderHistory('history',s.docs.map(d=>d.data())),e=>notice(errorMessage(e)));$('details').scrollIntoView({behavior:'smooth',block:'start'});}
-function resetAdmin(){stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
+function resetAdmin(){resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
 function rewardNames(c){return rewardGroups(c).map(p=>p.quantidade+' × '+p.nome).join(' · ');}
 function paintCard(){if(!activeCard)return;const c=activeCard;const cy=cycle(c,config);show('card');$('cardCount').textContent=c.carimbos;$('cardGoal').textContent=cy.meta;$('rewardCount').textContent=c.recompensas;renderStamps('stamps',c.carimbos,cy.meta);$('cardMessage').textContent=c.recompensas?'Você tem recompensa disponível!':'Faltam '+(cy.meta-c.carimbos)+' carimbos para ganhar: '+cy.premioCiclo;$('cardRewardNames').textContent=rewardNames(c);renderHistory('cardHistory',c.historico||[]);renderCustomerPlan(c.plano);}
 function paintConfig(){document.title='Clube Fidelidade | '+config.nome;$('brandName').textContent=config.nome.toUpperCase();$('footerName').textContent=config.nome;const mark=$('brandmark');mark.replaceChildren();if(config.logo){const image=document.createElement('img');image.src=config.logo;image.alt='Logomarca';mark.append(image)}else mark.textContent='✂';$('welcomeRule').textContent='A cada '+config.meta+' atendimentos válidos, você ganha: '+config.premio+'.';renderStamps('sample',0,config.meta);if(activeCard)paintCard();if(adminMode&&clients.length)renderClients();}
@@ -32,7 +32,7 @@ async function init(){
  const version='13.5.1';const base='https://www.gstatic.com/firebasejs/'+version+'/firebase-';
  const [appSDK,authSDK,storeSDK]=await Promise.all([import(base+'app.js'),import(base+'auth.js'),import(base+'firestore.js')]);
  const app=appSDK.initializeApp({apiKey:'AIzaSyDQzx852vAcE9_Ij5W_f1ZKrQ3ui5FWzNI',authDomain:'pedro-du-corte.firebaseapp.com',projectId:'pedro-du-corte',storageBucket:'pedro-du-corte.firebasestorage.app',messagingSenderId:'1029820741223',appId:'1:1029820741223:web:5296027d0f26dcc19406c2'});
- ({doc,collection,onSnapshot,runTransaction,serverTimestamp,query,orderBy,limit,getDocsFromServer,setDoc}=storeSDK);({signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider}=authSDK);
+ ({doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,setDoc}=storeSDK);({signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider}=authSDK);
  db=storeSDK.getFirestore(app);
  const configRef=doc(db,'fidelidade_config','publico');
  onSnapshot(configRef,s=>{try{config=validateConfig(s.exists()?s.data():DEFAULT_CONFIG);configReady=true;paintConfig();updateButtons()}catch(e){notice(errorMessage(e))}},e=>{if(adminMode)notice('Não foi possível carregar as configurações: '+errorMessage(e));});
@@ -42,12 +42,12 @@ async function init(){
   onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){activeCard=null;show('home');renderStamps('sample',0);notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{show('home');notice(errorMessage(e))});return;
  }
  $('mode').textContent='Administração';auth=authSDK.getAuth(app);
- authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadPlans();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));renderClients();},e=>notice(errorMessage(e)));});
+ authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadPlans();loadManagement();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));renderClients();},e=>notice(errorMessage(e)));});
  authSDK.getRedirectResult(auth).catch(e=>notice(errorMessage(e)));
  $('signIn').onclick=async()=>{clearNotice();$('signIn').disabled=true;try{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});try{await signInWithPopup(auth,provider)}catch(e){if(e.code==='auth/popup-blocked')await signInWithRedirect(auth,provider);else throw e}}catch(e){notice(errorMessage(e))}finally{$('signIn').disabled=false}};
  $('logout').onclick=()=>action(async()=>{await signOut(auth);notice('Sessão encerrada.')});
- bindMonthly();
- $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
+ setupManagement();bindMonthly();
+ $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){closeManagement();$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
  $('cfgLogo').onchange=async()=>{const file=$('cfgLogo').files[0];if(!file)return;if(file.size>150*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){notice('Escolha uma imagem PNG, JPEG ou WebP de até 150 KB.');$('cfgLogo').value='';return;}try{logoDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});notice('Logomarca selecionada. Salve as configurações.')}catch{notice('Não foi possível ler a imagem.')}};
  $('removeLogo').onclick=()=>{logoDraft='';$('cfgLogo').value='';notice('A logomarca será removida ao salvar.');};
  $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});await setDoc(configRef,draft);notice('Configurações salvas.');})};
@@ -139,7 +139,7 @@ function renderCustomerPlan(p){
  $('customerPlanDates').textContent=p.usados+' de '+p.limite+' utilizados · Válido de '+formatDay(p.inicio)+' até '+formatDay(lastValidDay(p.fim));
 }
 function bindMonthly(){
- $('togglePlans').onclick=()=>{$('plansPanel').hidden=!$('plansPanel').hidden;if(!$('plansPanel').hidden){$('settings').hidden=true;editPlan();$('plansPanel').scrollIntoView({behavior:'smooth'});}};
+ $('togglePlans').onclick=()=>{$('plansPanel').hidden=!$('plansPanel').hidden;if(!$('plansPanel').hidden){closeManagement();$('settings').hidden=true;editPlan();$('plansPanel').scrollIntoView({behavior:'smooth'});}};
  $('closePlans').onclick=()=>{$('plansPanel').hidden=true};
  $('newPlan').onclick=()=>editPlan();
  $('planForm').onsubmit=e=>{e.preventDefault();const id=editingPlan||cardToken();action(async()=>{const data=validatePlan({nome:$('planName').value,preco:parseMoneyBR($('planPrice').value),limite:$('planLimit').value,servico:$('planService').value,carimba:$('planStamp').checked,ativo:$('planActive').checked});await setDoc(doc(db,'fidelidade_planos',id),{...data,atualizadoEm:serverTimestamp()});editPlan();notice('Plano mensal salvo. Assinaturas existentes permanecem com as condições contratadas.');})};
@@ -177,6 +177,15 @@ function monthlyAction(tipo,params,c){
     else if(tipo==='plano_cancelado'){plano={...oldPlan,cancelado:true};servico=plano.nome;}
     else throw Error('Operação inválida.');
    }
+   // Read receipt before any transaction writes. Same cycle ID prevents duplicated payments.
+   let receiptRef=null,receiptSnap=null;
+   if((tipo==='plano_novo'||tipo==='plano_pagamento')&&plano.preco>0){
+    receiptRef=doc(db,'fidelidade_financeiro','plano-'+plano.cicloId);receiptSnap=await tx.get(receiptRef);
+   }
+   if(receiptRef){
+    if(plano.pago&&(!receiptSnap.exists()||receiptSnap.data().estornado))tx.set(receiptRef,{...planReceipt(plano),criadoEm:serverTimestamp()});
+    else if(!plano.pago&&receiptSnap.exists()&&!receiptSnap.data().estornado)tx.update(receiptRef,{estornado:true,estornadoEm:serverTimestamp()});
+   }
    const event={tipo,servico,carimbou,premio,data:Date.now()};
    const history=[event,...(cardSnap.data().historico||[])].slice(0,30);
    tx.update(ref,{plano,...n,...(tipo==='plano_uso'?{ultimoAtendimento:serverTimestamp()}:{})});
@@ -186,5 +195,148 @@ function monthlyAction(tipo,params,c){
   $('assignPlanBox').open=false;notice(tipo==='plano_uso'?'Atendimento do plano registrado.':tipo==='plano_novo'?'Plano mensal vinculado.':tipo==='plano_cancelado'?'Plano cancelado.':'Pagamento do plano atualizado.');
  });
 }
+// Gestão administrativa: dados financeiros privados, separados dos cartões dos clientes.
+const BASE_SERVICES=[
+ ['pezinho','Pezinho',1500],['sobrancelha','Sobrancelha',1500],['alisante','Alisante',3500],
+ ['corte','Corte',4500],['barba','Barba',4500],['navalhado','Navalhado',5000],['luzes','Luzes',10000],['nevou','Nevou',12000]
+].map(([id,nome,preco])=>({id,nome,preco,ativo:true}));
+let services=[],servicesReady=false,financeRows=[],financeReady=false,stopServices=null,stopFinance=null,editingService=null,financeEpoch=0;
+const methods=['Pix','Dinheiro','Cartão','Outro'];
+function validService(s){
+ const nome=String(s.nome||'').trim(),preco=Number(s.preco);
+ if(!nome||nome.length>80||!Number.isSafeInteger(preco)||preco<0||preco>99999999)throw Error('Informe um nome e um preço válidos.');
+ return {id:s.id,nome,preco,ativo:s.ativo!==false};
+}
+function validEntry(e){
+ const descricao=String(e.descricao||'').trim(),valor=Number(e.valor);
+ if(!['receita','despesa'].includes(e.tipo)||!descricao||descricao.length>120||!Number.isSafeInteger(valor)||valor<=0||valor>99999999||!validDay(e.dia)||e.dia>todayBR()||!methods.includes(e.meio))throw Error('Informe uma descrição, valor positivo, pagamento e data válida (até hoje).');
+ return {tipo:e.tipo,descricao,valor,dia:e.dia,meio:e.meio,origem:'manual',estornado:false};
+}
+function financeTotals(rows,day=null){
+ let entrada=0,saida=0;
+ for(const r of rows){if(r.estornado||(day&&r.dia!==day)||!Number.isSafeInteger(r.valor)||r.valor<0)continue;if(r.tipo==='receita')entrada+=r.valor;else if(r.tipo==='despesa')saida+=r.valor;}
+ return {entrada,saida,saldo:entrada-saida};
+}
+function dueGroup(p,day=todayBR()){
+ if(!p||p.cancelado||!validDay(p.fim))return '';
+ if(day>=p.fim)return 'vencido';
+ if(!p.pago)return 'pendente';
+ const days=(Date.parse(p.fim+'T00:00:00Z')-Date.parse(day+'T00:00:00Z'))/86400000;
+ return days<=7?'proximo':'';
+}
+function planReceipt(p,day=todayBR()){
+ return {tipo:'receita',descricao:'Mensalidade · '+p.nome,valor:p.preco,dia:day,meio:'Não informado',origem:'plano',estornado:false};
+}
+function actionButton(text,fn){
+ const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.onclick=fn;return b;
+}
+function setupManagement(){
+ if($('financePanel'))return;
+ const admin=$('admin'),heading=admin.querySelector('.heading'),nav=document.createElement('div');
+ nav.className='actions';nav.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 16px';
+ nav.append(actionButton('Financeiro',()=>openManagement('financePanel')),actionButton('Serviços e preços',()=>openManagement('servicesPanel')),actionButton('Vencimentos dos planos',()=>openManagement('duePanel')));
+ nav.lastChild.style.gridColumn='1 / -1';heading.after(nav);
+ const wrap=document.createElement('div');
+ wrap.innerHTML=`
+ <section id="financePanel" class="panel" hidden><div class="heading"><h2>Financeiro</h2><button id="closeFinance" class="secondary" type="button">Fechar</button></div>
+ <label>Mês de referência<input type="month" id="financeMonth" required></label>
+ <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+ <div><small>Receitas do mês</small><strong id="financeIn">—</strong></div>
+ <div><small>Despesas do mês</small><strong id="financeOut">—</strong></div>
+ <div><small>Saldo do mês</small><strong id="financeNet">—</strong></div>
+ <div><small>Receitas de hoje</small><strong id="financeToday">—</strong></div></div>
+ <p id="financeStatus" class="muted">Carregando...</p>
+ <form id="financeForm"><h3>Novo lançamento</h3>
+ <label>Tipo<select id="financeType"><option value="servico">Venda de serviço</option><option value="receita">Outra receita</option><option value="despesa">Despesa</option></select></label>
+ <label id="financeServiceLabel">Serviço<select id="financeService"></select></label>
+ <label>Descrição<input id="financeDescription" maxlength="120" required></label>
+ <label>Valor (R$)<input id="financeValue" inputmode="decimal" required placeholder="0,00"></label>
+ <label>Forma de pagamento<select id="financeMethod"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Outro</option></select></label>
+ <label>Data<input type="date" id="financeDate" required></label>
+ <button class="primary" id="financeSave" type="submit">Registrar lançamento</button></form>
+ <p class="muted">Novas mensalidades confirmadas entram no caixa automaticamente. Registre vendas avulsas aqui; o carimbo continua separado. Os valores antigos não são importados automaticamente.</p>
+ <h3>Movimentações do mês</h3><div id="financeList"></div></section>
+ <section id="servicesPanel" class="panel" hidden><div class="heading"><h2>Serviços e preços</h2><button id="closeServices" type="button" class="secondary">Fechar</button></div>
+ <form id="serviceForm"><h3 id="serviceFormTitle">Novo serviço</h3>
+ <label>Nome<input id="serviceName" maxlength="80" required></label><label>Preço (R$)<input id="servicePrice" inputmode="decimal" required></label>
+ <label class="checkline"><input type="checkbox" id="serviceActive" checked> Disponível para venda</label>
+ <button type="submit" class="primary" id="serviceSave">Salvar serviço</button><button type="button" id="serviceNew" class="secondary" style="width:100%;margin-top:8px">Novo serviço</button></form>
+ <h3>Tabela de preços</h3><div id="serviceCatalog"></div></section>
+ <section id="duePanel" class="panel" hidden><div class="heading"><h2>Vencimentos dos planos</h2><button id="closeDue" type="button" class="secondary">Fechar</button></div>
+ <div class="stats"><div><small>Vencidos</small><strong id="dueExpired">0</strong></div><div><small>Pagamento pendente</small><strong id="duePending">0</strong></div><div><small>Próximos 7 dias</small><strong id="dueSoon">0</strong></div></div><div id="dueList"></div></section>`;
+ nav.after(wrap); // HTML estático; informações de clientes são renderizadas via textContent.
+ $('closeFinance').onclick=()=>{$('financePanel').hidden=true;stopFinance?.();stopFinance=null;financeEpoch++};
+ $('closeServices').onclick=()=>{$('servicesPanel').hidden=true};
+ $('closeDue').onclick=()=>{$('duePanel').hidden=true};
+ $('serviceNew').onclick=()=>editService();
+ $('serviceForm').onsubmit=e=>{
+  e.preventDefault();const id=editingService||cardToken();
+  action(async()=>{if(!servicesReady)throw Error('Aguarde a tabela de preços.');const s=validService({id,nome:$('serviceName').value,preco:parseMoneyBR($('servicePrice').value),ativo:$('serviceActive').checked});const ref=doc(db,'fidelidade_gestao','servicos');await runTransaction(db,async tx=>{const d=await tx.get(ref);const list=d.exists()?d.data().itens:BASE_SERVICES;if(!Array.isArray(list))throw Error('Tabela de serviços inválida.');if(!list.some(x=>x.id===id)&&list.length>=100)throw Error('Limite de 100 serviços.');tx.set(ref,{itens:[...list.filter(x=>x.id!==id),s]});});editService();notice('Serviço salvo.');});
+ };
+ $('financeType').onchange=()=>{ $('financeServiceLabel').hidden=$('financeType').value!=='servico';if($('financeType').value==='servico')fillSale();else{$('financeDescription').value='';$('financeValue').value='';} };
+ $('financeService').onchange=fillSale;
+ $('financeMonth').onchange=subscribeFinance;
+ $('financeForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!financeReady)throw Error('Aguarde o carregamento do caixa.');if($('financeType').value==='servico'&&!services.some(s=>s.ativo&&s.id===$('financeService').value))throw Error('Selecione um serviço disponível.');const entry=validEntry({tipo:$('financeType').value==='despesa'?'despesa':'receita',descricao:$('financeDescription').value,valor:parseMoneyBR($('financeValue').value),dia:$('financeDate').value,meio:$('financeMethod').value});await setDoc(doc(db,'fidelidade_financeiro',cardToken()),{...entry,criadoEm:serverTimestamp()});$('financeMonth').value=entry.dia.slice(0,7);subscribeFinance();if($('financeType').value==='servico')fillSale();else{$('financeDescription').value='';$('financeValue').value='';}notice('Lançamento registrado.');});};
+}
+function closeManagement(){
+ for(const id of ['financePanel','servicesPanel','duePanel'])if($(id))$(id).hidden=true;
+ stopFinance?.();stopFinance=null;financeEpoch++;
+}
+function openManagement(id){
+ closeManagement();$('plansPanel').hidden=true;$('settings').hidden=true;$(id).hidden=false;
+ if(id==='financePanel'){$('financeMonth').value=todayBR().slice(0,7);$('financeDate').value=todayBR();$('financeDate').max=todayBR();refreshServices();fillSale();subscribeFinance();}
+ if(id==='servicesPanel'){editService();renderServices();}
+ if(id==='duePanel')renderDue();
+ $(id).scrollIntoView({behavior:'smooth',block:'start'});
+}
+function resetManagement(){
+ closeManagement();stopServices?.();stopServices=null;services=[];servicesReady=false;financeRows=[];financeReady=false;editingService=null;
+ if($('financeList')){$('financeList').replaceChildren();$('serviceCatalog').replaceChildren();$('dueList').replaceChildren();}
+}
+function loadManagement(){
+ stopServices?.();servicesReady=false;stopServices=onSnapshot(doc(db,'fidelidade_gestao','servicos'),s=>{services=s.exists()&&Array.isArray(s.data().itens)?s.data().itens:BASE_SERVICES.map(x=>({...x}));servicesReady=true;renderServices();refreshServices();},e=>{servicesReady=false;notice('Não foi possível carregar serviços: '+errorMessage(e));});
+}
+function editService(s=null){
+ editingService=s?.id||null;$('serviceFormTitle').textContent=s?'Editar serviço':'Novo serviço';$('serviceName').value=s?.nome||'';$('servicePrice').value=s?(s.preco/100).toFixed(2).replace('.',','):'';$('serviceActive').checked=s?.ativo??true;if(s)$('serviceForm').scrollIntoView({behavior:'smooth'});
+}
+function renderServices(){
+ const root=$('serviceCatalog');if(!root)return;root.replaceChildren();
+ if(!servicesReady)return empty(root,'Carregando tabela de preços...');
+ if(!services.length)return empty(root,'Nenhum serviço cadastrado.');
+ for(const s of [...services].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))){const row=document.createElement('div');row.className='plan-item';const text=document.createElement('div');const title=document.createElement('strong');title.textContent=s.nome;const desc=document.createElement('small');desc.textContent=formatMoney(s.preco)+(s.ativo?'':' · Desativado');text.append(title,desc);row.append(text,actionButton('Editar',()=>editService(s)));root.append(row);}
+}
+function refreshServices(){
+ const select=$('financeService');if(!select)return;const old=select.value;select.replaceChildren();
+ for(const s of services.filter(x=>x.ativo)){const o=document.createElement('option');o.value=s.id;o.textContent=s.nome+' · '+formatMoney(s.preco);select.append(o);}
+ if([...select.options].some(o=>o.value===old))select.value=old;
+ if(!old&&$('financeType').value==='servico')fillSale();
+ $('serviceSave').disabled=busy||!servicesReady;
+}
+function fillSale(){
+ const s=services.find(x=>x.id===$('financeService').value);if($('financeType').value!=='servico')return;
+ $('financeDescription').value=s?.nome||'';$('financeValue').value=s?(s.preco/100).toFixed(2).replace('.',','):'';
+}
+function subscribeFinance(){
+ stopFinance?.();stopFinance=null;const epoch=++financeEpoch;financeReady=false;financeRows=[];renderFinance();
+ const month=$('financeMonth').value;if(!/^\d{4}-\d{2}$/.test(month))return;
+ stopFinance=onSnapshot(query(collection(db,'fidelidade_financeiro'),where('dia','>=',month+'-01'),where('dia','<=',month+'-31'),orderBy('dia','desc')),s=>{if(epoch!==financeEpoch)return;financeRows=s.docs.map(d=>({id:d.id,...d.data()}));financeReady=true;renderFinance();},e=>{if(epoch!==financeEpoch)return;financeReady=false;renderFinance();$('financeStatus').textContent='Não foi possível carregar: '+errorMessage(e);});
+}
+function renderFinance(){
+ const root=$('financeList');if(!root)return;root.replaceChildren();$('financeSave').disabled=busy||!financeReady;
+ const m=$('financeMonth').value,today=todayBR(),tot=financeTotals(financeRows);
+ for(const [id,amount] of [['financeIn',tot.entrada],['financeOut',tot.saida],['financeNet',tot.saldo],['financeToday',financeTotals(financeRows,today).entrada]]){$(id).textContent=financeReady&&(id!=='financeToday'||m===today.slice(0,7))?formatMoney(amount):'—';$(id).style.fontSize='clamp(15px,4.5vw,22px)';}
+ $('financeStatus').textContent=financeReady?'Saldo = entradas menos despesas registradas.':'Carregando movimentações...';
+ if(!financeReady)return;
+ if(!financeRows.length)return empty(root,'Nenhum lançamento neste mês.');
+ for(const r of financeRows){const row=document.createElement('div');row.className='plan-item';const text=document.createElement('div');const title=document.createElement('strong');title.textContent=(r.tipo==='despesa'?'− ':'+ ')+formatMoney(r.valor)+' · '+r.descricao;const desc=document.createElement('small');desc.textContent=formatDay(r.dia)+' · '+r.meio+(r.estornado?' · Estornado':'')+(r.origem==='plano'?' · Plano mensal':'');text.append(title,desc);row.append(text);if(r.origem==='manual'&&!r.estornado)row.append(actionButton('Estornar',()=>{if(!confirm('Estornar este lançamento? Ele permanecerá no histórico, mas não entrará no saldo.'))return;action(async()=>{const ref=doc(db,'fidelidade_financeiro',r.id);await runTransaction(db,async tx=>{const snap=await tx.get(ref);if(!snap.exists()||snap.data().origem!=='manual'||snap.data().estornado)throw Error('Lançamento indisponível.');tx.update(ref,{estornado:true,estornadoEm:serverTimestamp()});});notice('Lançamento estornado.');});}));root.append(row);}
+}
+function renderDue(){
+ const root=$('dueList');if(!root)return;root.replaceChildren();
+ const rows=clients.filter(c=>!c.excluindo).map(c=>({c,g:dueGroup(c.plano)})).filter(x=>x.g);
+ for(const [g,id] of [['vencido','dueExpired'],['pendente','duePending'],['proximo','dueSoon']])$(id).textContent=rows.filter(x=>x.g===g).length;
+ if(!rows.length)return empty(root,'Nenhum plano vencido, pendente ou próximo do vencimento.');
+ for(const {c,g} of rows.sort((a,b)=>a.c.plano.fim.localeCompare(b.c.plano.fim))){const p=c.plano,row=document.createElement('div');row.className='plan-item';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=c.nome;const desc=document.createElement('small');desc.textContent=({vencido:'Vencido',pendente:'Pagamento pendente',proximo:'Vence em breve'})[g]+' · '+p.nome+' · renovação em '+formatDay(p.fim);info.append(title,desc);row.append(info,actionButton('Abrir',()=>{closeManagement();openClient(c.id)}));root.append(row);}
+}
+
 init().catch(e=>{show(adminMode?'login':'home');$('signIn').disabled=true;notice('Não foi possível conectar ao Firebase. '+errorMessage(e));});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
