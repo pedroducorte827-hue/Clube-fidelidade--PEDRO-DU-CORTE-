@@ -683,23 +683,27 @@ function printTextFit(ctx,value,x,y,maxWidth,size,weight='600',min=24){
 function drawMemberPrintCard(canvas,matrix,memberName,brand,logo,invite=false,phone=''){
  if(!Array.isArray(matrix)||!matrix.length||!matrix.every(row=>row.length===matrix.length))throw Error('QR Code inválido.');
  canvas.width=1020;canvas.height=660;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível desenhar o cartão.');
- ctx.fillStyle='#101113';ctx.fillRect(0,0,1020,660);
- const gradient=ctx.createLinearGradient(0,0,640,660);gradient.addColorStop(0,'#252017');gradient.addColorStop(1,'#111214');ctx.fillStyle=gradient;ctx.fillRect(18,18,984,624);
+ ctx.fillStyle='#0d0e10';ctx.fillRect(0,0,1020,660);
+ const gradient=ctx.createLinearGradient(0,0,1020,660);gradient.addColorStop(0,'#211b14');gradient.addColorStop(.55,'#111214');gradient.addColorStop(1,'#1a1814');ctx.fillStyle=gradient;ctx.fillRect(18,18,984,624);
  ctx.strokeStyle='#ba9452';ctx.lineWidth=3;ctx.strokeRect(18,18,984,624);
- ctx.fillStyle='#d6b477';ctx.fillRect(56,56,54,5);
- if(logo&&logo.naturalWidth>0&&logo.naturalHeight>0){const scale=Math.min(260/logo.naturalWidth,152/logo.naturalHeight),w=logo.naturalWidth*scale,hh=logo.naturalHeight*scale;ctx.drawImage(logo,56,75,w,hh);}else{ctx.fillStyle='#e7c98e';printTextFit(ctx,brand,56,150,510,42,'700',28);}
- ctx.fillStyle='#c8a66a';printTextFit(ctx,String(brand||'Pedro Du Corte').toUpperCase(),56,254,530,25,'700',20);
- ctx.fillStyle='#fff5e5';printTextFit(ctx,'CLUBE FIDELIDADE',56,312,530,45,'700',33);
- if(invite){ctx.fillStyle='#f0e6d5';printTextFit(ctx,'Acumule carimbos',56,382,530,35,'700',26);ctx.fillStyle='#bdb9b0';printTextFit(ctx,'e ganhe recompensas.',56,423,530,30,'500',23);}
- else{ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,56,382,530,40,'700',26);ctx.fillStyle='#bdb9b0';printTextFit(ctx,'Acompanhe seus carimbos.',56,423,530,28,'500',23);}
- if(phone){ctx.fillStyle='#ddb570';ctx.fillRect(56,467,530,117);ctx.fillStyle='#17130d';printTextFit(ctx,'WHATSAPP',75,501,492,22,'700',18);printTextFit(ctx,phone,75,556,492,48,'700',33);}
- ctx.fillStyle='#c6a36b';printTextFit(ctx,'Apresente este cartão no atendimento.',56,610,530,21,'600',18);
- ctx.fillStyle='#25231f';ctx.fillRect(621,75,345,510);ctx.strokeStyle='#665332';ctx.lineWidth=2;ctx.strokeRect(621,75,345,510);
- ctx.fillStyle='#e6c78e';ctx.textAlign='center';printTextFit(ctx,'ESCANEIE AQUI',793,125,310,24,'700',19);
- const n=matrix.length,scale=Math.floor(310/(n+8)),side=(n+8)*scale,x=Math.floor(793-side/2),y=153+Math.floor((310-side)/2);
+ ctx.strokeStyle='#4e412b';ctx.lineWidth=1;ctx.strokeRect(29,29,962,602);
+ ctx.fillStyle='#c9a66a';ctx.fillRect(56,56,60,4);ctx.fillRect(904,56,60,4);
+ const brandName=String(brand||'Pedro Du Corte').toUpperCase();
+ ctx.textAlign='center';
+ if(logo&&logo.naturalWidth>0&&logo.naturalHeight>0){const scale=Math.min(310/logo.naturalWidth,194/logo.naturalHeight),w=logo.naturalWidth*scale,hh=logo.naturalHeight*scale;ctx.drawImage(logo,321-w/2,65,w,hh);}
+ else{ctx.fillStyle='#e7c98e';printTextFit(ctx,brandName,321,179,530,52,'700',30);}
+ ctx.fillStyle='#fff5e5';printTextFit(ctx,'CLUBE FIDELIDADE',321,315,530,48,'700',33);
+ ctx.fillStyle='#c9a66a';ctx.fillRect(281,338,80,3);
+ if(invite){ctx.fillStyle='#e8dfcf';printTextFit(ctx,'Acumule carimbos.',321,389,530,34,'700',26);ctx.fillStyle='#bdb9b0';printTextFit(ctx,'Ganhe recompensas.',321,431,530,32,'500',23);}
+ else{ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,321,389,530,40,'700',26);ctx.fillStyle='#bdb9b0';printTextFit(ctx,'Acompanhe seus carimbos.',321,431,530,28,'500',23);}
+ if(phone){const gold=ctx.createLinearGradient(60,465,582,590);gold.addColorStop(0,'#b98c49');gold.addColorStop(.48,'#f1d39a');gold.addColorStop(1,'#c49a55');ctx.fillStyle=gold;ctx.fillRect(56,467,530,119);ctx.strokeStyle='#f0d398';ctx.lineWidth=1;ctx.strokeRect(56,467,530,119);ctx.fillStyle='#19140e';printTextFit(ctx,'WHATSAPP',321,502,492,22,'700',18);printTextFit(ctx,phone,321,558,492,49,'700',33);}
+ ctx.fillStyle='#0f1012';ctx.fillRect(619,76,347,510);ctx.strokeStyle='#8b7044';ctx.lineWidth=2;ctx.strokeRect(619,76,347,510);
+ ctx.fillStyle='#e7c98e';printTextFit(ctx,'SEU CARTÃO DIGITAL',792,129,312,25,'700',19);
+ const n=matrix.length,scale=Math.floor(316/(n+8)),side=(n+8)*scale,x=Math.floor(792-side/2),y=155+Math.floor((316-side)/2);
  if(scale<3)throw Error('QR Code muito grande para impressão.');
  ctx.fillStyle='#fff';ctx.fillRect(x,y,side,side);ctx.fillStyle='#000';for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(matrix[row][col])ctx.fillRect(x+(col+4)*scale,y+(row+4)*scale,scale,scale);
- ctx.fillStyle='#f4e8d4';printTextFit(ctx,invite?'Faça seu cadastro':'Veja seu cartão',793,510,300,26,'700',23);ctx.fillStyle='#c7bda9';printTextFit(ctx,'Câmera do celular',793,548,300,21,'500',18);ctx.textAlign='left';
+ ctx.fillStyle='#f4e8d4';printTextFit(ctx,invite?'Escaneie para se cadastrar':'Escaneie para consultar',792,523,312,26,'700',20);
+ ctx.fillStyle='#c7bda9';printTextFit(ctx,'Use a câmera do celular',792,557,312,21,'500',18);ctx.textAlign='left';
  return {width:canvas.width,height:canvas.height,qr:{x,y,side,moduleSize:scale}};
 }
 function loadPrintLogo(src){
