@@ -98,3 +98,6 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 .price-panel .service-group{background:#1b1c1e;border-color:#343536}
 .price-panel .service-group h3{border-bottom:1px solid #605139;padding-bottom:9px}
 @media(max-width:640px){.storefront-home .storefront-hero{gap:16px;padding:22px}.storefront-logo{justify-content:center}.storefront-logo .brand-lockup{width:180px;max-height:125px}.storefront-hero .eyebrow{text-align:center}.storefront-hero h1{text-align:center;font-size:clamp(31px,9vw,39px)}.storefront-hero #publicHeroIntro{text-align:center;margin-bottom:18px}.hero-contact-copy{text-align:center}.member-entry{margin-top:10px}.price-panel-heading h2{font-size:21px}}
+
+/* QR individual em destaque junto às opções de compartilhamento. */
+.client-qr-button{grid-column:1/-1;min-height:50px;color:var(--custom-accent,#e9c985);border-color:#967741}.client-qr-panel{border:1px solid #6a5838;border-radius:16px;background:#20201d;padding:18px;margin:0 0 22px}.client-qr-panel h3{margin:0;font-size:18px}.client-qr-panel .heading button{min-height:38px;padding:7px 12px;font-size:13px}.client-qr-panel #qrClientName{color:#f5e8cb;font-weight:750;margin:12px 0 4px}.client-qr-panel .muted{margin:8px 0}.client-qr-panel #qrAdminImage canvas{max-width:290px!important;image-rendering:pixelated}.client-qr-panel #qrAdminImage a{min-height:48px}
