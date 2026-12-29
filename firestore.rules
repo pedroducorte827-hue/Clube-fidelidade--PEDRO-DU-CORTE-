@@ -7,16 +7,36 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
-    // Mantém o acesso administrativo anteriormente configurado.
     match /{documento=**} {
       allow read, write: if administrador();
     }
     match /fidelidade_config/publico {
       allow get: if true;
     }
-    // Somente consulta individual por link aleatório. Não permite listar ou editar.
     match /fidelidade_cartoes/{token} {
       allow get: if token.matches('^[a-f0-9]{32}$');
+      // Aceita somente uma transição do cartão em branco, com cadastro privado atômico.
+      allow update: if token.matches('^[a-f0-9]{32}$')
+        && resource.data.cadastroPendente == true
+        && resource.data.cadastroEnviado == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cadastroEnviado'])
+        && request.resource.data.cadastroEnviado == true
+        && !exists(/databases/$(database)/documents/fidelidade_inscricoes/$(token))
+        && existsAfter(/databases/$(database)/documents/fidelidade_inscricoes/$(token));
+    }
+    match /fidelidade_inscricoes/{token} {
+      allow create: if token.matches('^[a-f0-9]{32}$')
+        && exists(/databases/$(database)/documents/fidelidade_cartoes/$(token))
+        && get(/databases/$(database)/documents/fidelidade_cartoes/$(token)).data.cadastroPendente == true
+        && get(/databases/$(database)/documents/fidelidade_cartoes/$(token)).data.cadastroEnviado == false
+        && getAfter(/databases/$(database)/documents/fidelidade_cartoes/$(token)).data.cadastroEnviado == true
+        && request.resource.data.keys().hasAll(['nome','telefone','nascimento','consentimentoWhatsApp','data'])
+        && request.resource.data.keys().hasOnly(['nome','telefone','nascimento','consentimentoWhatsApp','data'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 100
+        && request.resource.data.telefone is string && request.resource.data.telefone.matches('^[0-9]{10,11}$')
+        && request.resource.data.nascimento is string && request.resource.data.nascimento.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.consentimentoWhatsApp is bool
+        && request.resource.data.data == request.time;
     }
   }
 }

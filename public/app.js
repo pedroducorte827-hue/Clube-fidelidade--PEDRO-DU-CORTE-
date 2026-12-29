@@ -4,10 +4,11 @@ import {normalizePhone,nextState,cardToken,validToken,whatsAppURL,assertDeletion
 const $=id=>document.getElementById(id);
 const notice=(message)=>{ $('notice').textContent=message;$('notice').hidden=false; };
 const clearNotice=()=>{$('notice').hidden=true};
-const show=id=>{for(const n of ['loading','home','card','login','admin'])$(n).hidden=n!==id};
+const show=id=>{for(const n of ['loading','home','enrollment','card','login','admin'])$(n).hidden=n!==id};
 const adminMode=location.pathname==='/admin/'||location.pathname==='/admin'||new URLSearchParams(location.search).get('admin')==='1';
 const token=new URLSearchParams(location.hash.slice(1)).get('cartao');
 let config={...DEFAULT_CONFIG},activeCard=null,logoDraft='',configReady=false;
+let invites=[],enrollmentRequests=[],stopInvites=null,stopEnrollmentRequests=null,invitesReady=false,requestsReady=false,selectedInvite='',invitePrintToken='';
 let reminderPrefs=messagePrefs(),messageReady=false,stopMessagePrefs=null,messagePrefsDirty=false;
 let plans=[],planReady=false,stopPlans=null,editingPlan=null;
 const adminEmail='pedroducorte827@gmail.com';
@@ -24,7 +25,7 @@ function renderClients(){const q=$('search').value.trim().toLowerCase();const ro
 function renderDetail(){const c=clients.find(c=>c.id===selectedId);if(!c){closeClientQR();$('details').hidden=true;return;}if($('qrAdmin')&&!$('qrAdmin').hidden){if(c.excluindo||!validToken(c.token)||$('qrAdmin').dataset.token!==c.token)closeClientQR();else $('qrClientName').textContent=c.nome;}$('details').hidden=false;$('detailName').textContent=c.nome;$('detailPhone').textContent=c.telefone+(c.ultimoAtendimento?.toMillis?' · Último atendimento: '+dateFormat.format(c.ultimoAtendimento.toMillis()):'');$('detailCount').textContent=c.carimbos;$('detailRewards').textContent=c.recompensas;const cy=clientCycle(c,config);$('detailGoal').textContent=cy.meta;renderStamps('detailStamps',c.carimbos,cy.meta);$('detailRewardNames').textContent=rewardNames(c);$('redeem').textContent=c.recompensas?'Resgatar: '+rewardGroups(c)[0].nome:'Resgatar recompensa';$('deleteClient').textContent=c.excluindo?'Concluir exclusão':'Excluir cliente';$('deletePending').hidden=!c.excluindo;renderClientPlan(c);renderClientExtras(c);updateButtons();}
 let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
 function openClient(id,scroll=true){closeClientQR();selectedId=id;renderDetail();const c=clients.find(c=>c.id===id);if(c){$('editName').value=c.nome;$('editPhone').value=c.telefone;$('planStart').value=todayBR();$('planPaid').checked=false;$('assignPlanBox').open=false;refreshPlanOptions(c.plano?.planoId);loadExtraClient(c);}stopHistory?.();$('history').replaceChildren();empty($('history'),'Carregando histórico…');stopHistory=onSnapshot(query(collection(db,'fidelidade_clientes',id,'historico'),orderBy('data','desc')),s=>{const rows=s.docs.map(d=>d.data());renderHistory('history',rows);if($('redeemedTotal'))$('redeemedTotal').textContent='Prêmios resgatados: '+rows.filter(r=>r.tipo==='resgate').length;},e=>notice(errorMessage(e)));if(scroll)$('details').scrollIntoView({behavior:'smooth',block:'start'});}
-function resetAdmin(){closeClientQR();resetMessagePrefs();clientsReady=false;stopPremiumDashboard();proReset();catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
+function resetAdmin(){stopEnrollmentAdmin();closeClientQR();resetMessagePrefs();clientsReady=false;stopPremiumDashboard();proReset();catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
 function rewardNames(c){return rewardGroups(c).map(p=>p.quantidade+' × '+p.nome).join(' · ');}
 function paintCard(){if(!activeCard)return;const c=activeCard;const cy=clientCycle(c,config);$('mode').textContent='Clube exclusivo';show('card');$('cardCount').textContent=c.carimbos;$('cardGoal').textContent=cy.meta;$('rewardCount').textContent=c.recompensas;renderStamps('stamps',c.carimbos,cy.meta);$('cardMessage').textContent=c.recompensas?'Você tem recompensa disponível!':'Faltam '+(cy.meta-c.carimbos)+' carimbos para ganhar: '+cy.premioCiclo;$('cardRewardNames').textContent=rewardNames(c);if($('cardNextPrize'))$('cardNextPrize').textContent=cy.premioCiclo;renderHistory('cardHistory',c.historico||[]);renderCustomerPlan(c.plano);paintPublicIdentity(c);setupPremiumCustomer();}
 function paintConfig(){applyPublicPrefs();document.title='Clube Fidelidade | '+config.nome;$('brandName').textContent=config.nome.toUpperCase();$('footerName').textContent=config.nome;const mark=$('brandmark');mark.replaceChildren();const image=document.createElement('img');image.src=config.logo||'/brand-icon-192.png';image.alt='';mark.append(image);for(const logo of document.querySelectorAll('.brand-lockup')){logo.src=config.logo||'/brand-logo.webp';logo.alt=config.nome+' — Clube Fidelidade';}if($('welcomeRule'))$('welcomeRule').textContent=publicRuleText(config);if(activeCard)paintCard();if(adminMode&&clients.length)renderClients();}
@@ -41,14 +42,14 @@ async function init(){
  if(!adminMode){
   if(!token)return;
   if(!validToken(token)){setupPublicHome();show('home');notice('Link do cartão inválido. Solicite um novo ao barbeiro.');return;}
-  onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){if(readRememberedCard()?.token===token)forgetRememberedCard();activeCard=null;setupPublicHome();show('home');notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
+  onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){if(readRememberedCard()?.token===token)forgetRememberedCard();activeCard=null;setupPublicHome();show('home');notice('Cartão não encontrado. Confira o link.');return;}const data=s.data();if(data.cadastroPendente===true){activeCard=null;paintEnrollment(data);return;}activeCard=data;paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
  }
  $('mode').textContent='Administração';auth=authSDK.getAuth(app);
- authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadMessagePrefs();startPremiumDashboard();loadPlans();loadManagement();loadAgendaAdmin();proLoad();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));clientsReady=true;renderClients();syncCategoryCustomers();},e=>{clientsReady=false;renderOperationalAlerts();notice(errorMessage(e))});});
+ authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadEnrollmentAdmin();loadMessagePrefs();startPremiumDashboard();loadPlans();loadManagement();loadAgendaAdmin();proLoad();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));clientsReady=true;renderClients();syncCategoryCustomers();},e=>{clientsReady=false;renderOperationalAlerts();notice(errorMessage(e))});});
  authSDK.getRedirectResult(auth).catch(e=>notice(errorMessage(e)));
  $('signIn').onclick=async()=>{clearNotice();$('signIn').disabled=true;try{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});try{await signInWithPopup(auth,provider)}catch(e){if(e.code==='auth/popup-blocked')await signInWithRedirect(auth,provider);else throw e}}catch(e){notice(errorMessage(e))}finally{$('signIn').disabled=false}};
  $('logout').onclick=()=>action(async()=>{await signOut(auth);notice('Sessão encerrada.')});
- setupManagement();setupAgendaAdmin();setupBusinessContact();setupLoyaltyExtras();setupCustomerGroups();setupRuleSettings();setupEditableSettings();bindMonthly();proSetup();setupPremiumAdmin();
+ setupEnrollmentAdmin();setupManagement();setupAgendaAdmin();setupBusinessContact();setupLoyaltyExtras();setupCustomerGroups();setupRuleSettings();setupEditableSettings();bindMonthly();proSetup();setupPremiumAdmin();
  $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){closeManagement();$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
  $('cfgLogo').onchange=async()=>{const file=$('cfgLogo').files[0];if(!file)return;if(file.size>150*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){notice('Escolha uma imagem PNG, JPEG ou WebP de até 150 KB.');$('cfgLogo').value='';return;}try{logoDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});notice('Logomarca selecionada. Salve as configurações.')}catch{notice('Não foi possível ler a imagem.')}};
  $('removeLogo').onclick=()=>{logoDraft='';$('cfgLogo').value='';notice('A logomarca oficial Pedro Du Corte será restaurada ao salvar.');};
@@ -679,7 +680,7 @@ function printTextFit(ctx,value,x,y,maxWidth,size,weight='600',min=24){
  if(ctx.measureText(text).width>maxWidth){const units=Array.from(text);while(units.length&&ctx.measureText(units.join('')+'…').width>maxWidth)units.pop();text=units.join('')+'…';}
  ctx.fillText(text,x,y);return text;
 }
-function drawMemberPrintCard(canvas,matrix,memberName,brand,logo){
+function drawMemberPrintCard(canvas,matrix,memberName,brand,logo,invite=false){
  if(!Array.isArray(matrix)||!matrix.length||!matrix.every(row=>row.length===matrix.length))throw Error('QR Code inválido.');
  canvas.width=1020;canvas.height=660;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível desenhar o cartão.');
  ctx.fillStyle='#101113';ctx.fillRect(0,0,1020,660);
@@ -689,16 +690,16 @@ function drawMemberPrintCard(canvas,matrix,memberName,brand,logo){
  if(logo&&logo.naturalWidth>0&&logo.naturalHeight>0){const scale=Math.min(260/logo.naturalWidth,152/logo.naturalHeight),w=logo.naturalWidth*scale,hh=logo.naturalHeight*scale;ctx.drawImage(logo,56,75,w,hh);}else{ctx.fillStyle='#e7c98e';printTextFit(ctx,brand,56,150,510,42,'700',28);}
  ctx.fillStyle='#c8a66a';printTextFit(ctx,String(brand||'Pedro Du Corte').toUpperCase(),56,254,530,25,'700',20);
  ctx.fillStyle='#fff5e5';printTextFit(ctx,'CLUBE FIDELIDADE',56,312,530,45,'700',33);
- ctx.fillStyle='#d6b477';printTextFit(ctx,'CARTÃO INDIVIDUAL',56,352,530,23,'700',19);
+ ctx.fillStyle='#d6b477';printTextFit(ctx,invite?'CARTÃO PARA ATIVAR':'CARTÃO INDIVIDUAL',56,352,530,23,'700',19);
  ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,56,423,530,44,'700',26);
- ctx.fillStyle='#bdb9b0';printTextFit(ctx,'Acompanhe seus carimbos',56,490,530,28,'500',23);printTextFit(ctx,'e recompensas pelo celular.',56,526,530,28,'500',23);
+ ctx.fillStyle='#bdb9b0';printTextFit(ctx,invite?'Faça seu cadastro pelo QR Code':'Acompanhe seus carimbos',56,490,530,28,'500',23);printTextFit(ctx,invite?'e comece a participar.':'e recompensas pelo celular.',56,526,530,28,'500',23);
  ctx.fillStyle='#c6a36b';printTextFit(ctx,'Apresente este cartão no atendimento.',56,600,530,21,'600',18);
  ctx.fillStyle='#25231f';ctx.fillRect(621,75,345,510);ctx.strokeStyle='#665332';ctx.lineWidth=2;ctx.strokeRect(621,75,345,510);
  ctx.fillStyle='#e6c78e';ctx.textAlign='center';printTextFit(ctx,'ESCANEIE AQUI',793,125,310,24,'700',19);
  const n=matrix.length,scale=Math.floor(310/(n+8)),side=(n+8)*scale,x=Math.floor(793-side/2),y=153+Math.floor((310-side)/2);
  if(scale<3)throw Error('QR Code muito grande para impressão.');
  ctx.fillStyle='#fff';ctx.fillRect(x,y,side,side);ctx.fillStyle='#000';for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(matrix[row][col])ctx.fillRect(x+(col+4)*scale,y+(row+4)*scale,scale,scale);
- ctx.fillStyle='#f4e8d4';printTextFit(ctx,'Veja seu cartão',793,510,300,26,'700',23);ctx.fillStyle='#c7bda9';printTextFit(ctx,'Câmera do celular',793,548,300,21,'500',18);ctx.textAlign='left';
+ ctx.fillStyle='#f4e8d4';printTextFit(ctx,invite?'Ative seu cartão':'Veja seu cartão',793,510,300,26,'700',23);ctx.fillStyle='#c7bda9';printTextFit(ctx,'Câmera do celular',793,548,300,21,'500',18);ctx.textAlign='left';
  return {width:canvas.width,height:canvas.height,qr:{x,y,side,moduleSize:scale}};
 }
 function loadPrintLogo(src){
@@ -719,6 +720,52 @@ async function generateClientPrintCard(){
  const note=document.createElement('p');note.className='muted';note.textContent='Imagem em alta resolução. Imprima em escala de 100% no tamanho indicado.';root.append(canvas,download,print,note);root.scrollIntoView({behavior:'smooth',block:'nearest'});
  }catch(e){empty(root,'Não foi possível gerar o cartão. Tente novamente ou baixe somente o QR Code.');}
 }
+
+function enrollmentData(raw,day=todayBR()){
+ const nome=String(raw.nome||'').trim(),telefone=normalizePhone(raw.telefone),nascimento=String(raw.nascimento||'');
+ if(nome.length<2||nome.length>100)throw Error('Informe seu nome completo.');
+ if(!validDay(nascimento)||nascimento<'1900-01-01'||nascimento>day)throw Error('Informe uma data de nascimento válida.');
+ return {nome,telefone,nascimento,consentimentoWhatsApp:raw.consentimentoWhatsApp===true};
+}
+function paintEnrollment(data){
+ show('enrollment');$('mode').textContent='Ativação do cartão';const form=$('enrollmentForm'),state=$('enrollmentStatus');
+ if(data.cadastroEnviado===true){form.hidden=true;state.textContent='Cadastro recebido! Aguarde o Pedro ativar seu cartão. Depois, abra este mesmo QR Code para acompanhar seus carimbos.';$('enrollmentFallback').hidden=true;return;}
+ form.hidden=false;$('enrollBirth').max=todayBR();state.textContent='';$('enrollmentFallback').hidden=true;
+ form.onsubmit=async e=>{e.preventDefault();const btn=$('enrollSend'),fallback=$('enrollmentFallback');btn.disabled=true;fallback.hidden=true;try{
+ const details=enrollmentData({nome:$('enrollName').value,telefone:$('enrollPhone').value,nascimento:$('enrollBirth').value,consentimentoWhatsApp:$('enrollConsent').checked});
+ try{await runTransaction(db,async tx=>{const ref=doc(db,'fidelidade_cartoes',token),s=await tx.get(ref);if(!s.exists()||s.data().cadastroPendente!==true||s.data().cadastroEnviado===true)throw Error('Este cartão já foi utilizado.');tx.set(doc(db,'fidelidade_inscricoes',token),{...details,data:serverTimestamp()});tx.update(ref,{cadastroEnviado:true});});form.hidden=true;state.textContent='Cadastro enviado! Aguarde a ativação pelo Pedro.';}
+ catch(err){if(!String(err?.code||'').includes('permission-denied')&&!String(err?.code||'').includes('unavailable'))throw err;const href=contactHref('Olá, Pedro! Quero ativar meu cartão fidelidade.\nCódigo do cartão: '+token+'\nNome: '+details.nome+'\nWhatsApp: '+details.telefone+'\nNascimento: '+details.nascimento+'\nAutorizo mensagens: '+(details.consentimentoWhatsApp?'Sim':'Não'));state.textContent='O envio direto não está disponível. Envie seu cadastro ao Pedro pelo WhatsApp para ele ativar este cartão.';if(href){fallback.href=href;fallback.hidden=false;}else state.textContent+=' Solicite ajuda ao Pedro no atendimento.';}
+ }catch(err){state.textContent=errorMessage(err);}finally{btn.disabled=false;}};
+}
+function setupEnrollmentAdmin(){
+ $('inviteBirth').max=todayBR();$('inviteCreateForm').onsubmit=e=>{e.preventDefault();action(async()=>{const qty=Number($('inviteQuantity').value);if(!invitesReady||!requestsReady)throw Error('Aguarde carregar os cartões.');if(!Number.isInteger(qty)||qty<1||qty>20)throw Error('Escolha de 1 a 20 cartões.');const tokens=Array.from({length:qty},()=>cardToken());await runTransaction(db,async tx=>{const refs=tokens.map(k=>({card:doc(db,'fidelidade_cartoes',k),invite:doc(db,'fidelidade_convites',k)}));for(const r of refs){const a=await tx.get(r.card),b=await tx.get(r.invite);if(a.exists()||b.exists())throw Error('Gere os cartões novamente.');}for(const r of refs){tx.set(r.card,{cadastroPendente:true,cadastroEnviado:false});tx.set(r.invite,{status:'pendente',criadoEm:serverTimestamp()});}});notice(qty+' cartão(ões) gerado(s). Abra o modelo na lista.');});};
+ $('invitePrintClose').onclick=()=>{invitePrintToken='';$('invitePrintArea').hidden=true;$('invitePrintResult').replaceChildren();};
+ $('inviteApprovalClose').onclick=()=>{selectedInvite='';$('inviteApproval').hidden=true;$('inviteApproval').reset();};
+ $('inviteApproval').onsubmit=e=>{e.preventDefault();action(async()=>{const k=selectedInvite;if(!validToken(k))throw Error('Escolha um cartão.');if(!configReady)throw Error('Aguarde as configurações.');const d=enrollmentData({nome:$('inviteName').value,telefone:$('invitePhone').value,nascimento:$('inviteBirth').value,consentimentoWhatsApp:$('inviteConsent').checked});const category=checkedCustomerGroup($('inviteCategory').value),id=cardToken();await runTransaction(db,async tx=>{
+ const inv=doc(db,'fidelidade_convites',k),cr=doc(db,'fidelidade_cartoes',k),req=doc(db,'fidelidade_inscricoes',k),client=doc(db,'fidelidade_clientes',id),phone=doc(db,'fidelidade_telefones',d.telefone),legacy=doc(db,'fidelidade_clientes',d.telefone);
+ const i=await tx.get(inv),cs=await tx.get(cr),r=await tx.get(req),cl=await tx.get(client),ph=await tx.get(phone),lg=await tx.get(legacy),cfgSnap=await tx.get(catalogRef());
+ if(!i.exists()||i.data().status!=='pendente'||!cs.exists()||cs.data().cadastroPendente!==true||cl.exists())throw Error('Este cartão já foi utilizado.');
+ if(ph.exists()||(lg.exists()&&lg.data().telefone===d.telefone))throw Error('Já existe cliente com este WhatsApp. Use o cartão original.');
+ const cfg=validateExtendedConfig(cfgSnap.exists()?cfgSnap.data():DEFAULT_CONFIG),rule=categoryRule(category,cfg),state={carimbos:0,recompensas:0,total:0,meta:rule.meta,metaCategoria:rule.meta,premioCiclo:rule.premio,premioCategoria:rule.premio,premios:[]};
+ tx.set(phone,{cliente:id});tx.set(client,{...d,token:k,...state,aniversario:d.nascimento.slice(5),categoriaCliente:category,...consentFields(d.consentimentoWhatsApp),criadoEm:serverTimestamp()});tx.set(cr,{...state,...publicIdentity(d.nome,d.telefone),historico:[]});tx.update(inv,{status:'ativado',ativadoEm:serverTimestamp()});if(r.exists())tx.delete(req);
+ });selectedInvite='';$('inviteApproval').hidden=true;$('inviteApproval').reset();notice('Cadastro ativado! O QR Code já abre o cartão de fidelidade.');});};
+}
+function stopEnrollmentAdmin(){stopInvites?.();stopEnrollmentRequests?.();stopInvites=stopEnrollmentRequests=null;invites=[];enrollmentRequests=[];invitesReady=requestsReady=false;selectedInvite=invitePrintToken='';if($('inviteList'))$('inviteList').replaceChildren();if($('invitePrintArea')){$('invitePrintArea').hidden=true;$('invitePrintResult').replaceChildren();}if($('inviteApproval')){$('inviteApproval').hidden=true;$('inviteApproval').reset();}}
+function loadEnrollmentAdmin(){
+ stopEnrollmentAdmin();stopInvites=onSnapshot(collection(db,'fidelidade_convites'),s=>{invites=s.docs.map(x=>({id:x.id,...x.data()}));invitesReady=true;renderInvitations();},e=>notice(errorMessage(e)));stopEnrollmentRequests=onSnapshot(collection(db,'fidelidade_inscricoes'),s=>{enrollmentRequests=s.docs.map(x=>({id:x.id,...x.data()}));requestsReady=true;renderInvitations();},e=>notice(errorMessage(e)));
+}
+function renderInvitations(){
+ const root=$('inviteList');if(!root)return;root.replaceChildren();if(!invitesReady||!requestsReady){empty(root,'Carregando cartões…');return;}const pending=invites.filter(x=>x.status==='pendente'&&validToken(x.id));if(!pending.length){empty(root,'Nenhum cartão aguardando ativação.');return;}
+ for(const i of pending){const request=enrollmentRequests.find(x=>x.id===i.id);const row=document.createElement('div');row.className='invite-row';const label=document.createElement('strong');label.textContent='Cartão '+i.id.slice(0,8).toUpperCase();const sub=document.createElement('small');sub.textContent=request?'Cadastro recebido: '+request.nome:'Aguardando cadastro do cliente';const buttons=document.createElement('div');buttons.className='actions';buttons.append(actionButton('Imprimir cartão',()=>showInvitePrint(i.id)),actionButton(request?'Conferir cadastro':'Ativar manualmente',()=>openInviteApproval(i.id)));row.append(label,sub,buttons);root.append(row);}
+}
+function openInviteApproval(k){
+ const i=invites.find(x=>x.id===k&&x.status==='pendente');if(!i)return notice('Cartão indisponível.');selectedInvite=k;const d=enrollmentRequests.find(x=>x.id===k)||{};$('inviteApprovalCode').textContent='Cartão '+k.slice(0,8).toUpperCase()+(d.nome?' — cadastro recebido':' — preencha os dados recebidos pelo WhatsApp');$('inviteName').value=d.nome||'';$('invitePhone').value=d.telefone||'';$('inviteBirth').value=d.nascimento||'';$('inviteConsent').checked=d.consentimentoWhatsApp===true;$('inviteCategory').value='corte';$('inviteApproval').hidden=false;$('inviteApproval').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function showInvitePrint(k){
+ if(!invites.some(i=>i.id===k&&i.status==='pendente'))return notice('Cartão indisponível.');invitePrintToken=k;const area=$('invitePrintArea'),root=$('invitePrintResult');area.hidden=false;root.replaceChildren();$('invitePrintTitle').textContent='Cartão '+k.slice(0,8).toUpperCase();empty(root,'Preparando cartão…');const logo=await loadPrintLogo(config.logo||'/brand-logo.webp');if(invitePrintToken!==k||area.hidden)return;root.replaceChildren();
+ try{const canvas=document.createElement('canvas');drawMemberPrintCard(canvas,localQRMatrix(linkFor(k)),'ATIVAÇÃO DO CARTÃO',config.nome,logo,true);const uri=canvas.toDataURL('image/png'),download=document.createElement('a');download.href=uri;download.download='cartao-'+k.slice(0,8)+'.png';download.className='primary storefront-link';download.textContent='Baixar cartão em branco';const print=actionButton('Imprimir cartão (85 × 55 mm)',()=>printMemberCardImage(uri));root.append(canvas,download,print);area.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){empty(root,'Não foi possível gerar a imagem.');}
+}
+
 function loadExtraClient(c){
  $('editBirthday').value=displayBirthday(c.aniversario);$('editCustomerGroup').value=customerGroup(c)==='sem'?'':customerGroup(c);$('service').value=customerGroup(c)==='ambos'?'Corte + barba':customerGroup(c)==='barba'?'Barba':'Corte';$('editConsent').checked=c.consentimentoWhatsApp===true;closeClientQR();$('redeemedTotal').textContent='Prêmios resgatados: carregando...';
 }

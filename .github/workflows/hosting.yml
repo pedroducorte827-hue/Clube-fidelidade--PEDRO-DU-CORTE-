@@ -32,6 +32,19 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Testes aprovados. A publicação aguarda a autorização do Firebase."
           fi
+      - name: Publicar regras de autocadastro (se autorizado)
+        if: steps.auth.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          FIREBASE_AUTH: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PEDRO_DU_CORTE }}
+        run: |
+          umask 077
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$FIREBASE_AUTH" > "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npx --yes firebase-tools deploy --only firestore:rules --project pedro-du-corte --non-interactive
       - name: Publicar no Firebase Hosting
         if: steps.auth.outputs.ready == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
