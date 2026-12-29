@@ -64,3 +64,21 @@ const operationalStatsTest=new Function('dueGroup','reminderItems','timeMinutes'
 const check=operationalStatsTest([{plano:{due:true},messages:[1,2]},{excluindo:true,plano:{due:true},messages:[1]},{messages:[]}],[{id:'one',status:'reservado',dia:'2027-01-01',hora:'10:30'},{id:'past',status:'reservado',dia:'2027-01-01',hora:'09:59'},{id:'other',status:'reservado',dia:'2027-01-02',hora:'10:00'},{id:'free',status:'livre',dia:'2027-01-01',hora:'10:05'},{id:'late',status:'reservado',dia:'2027-01-01',hora:'10:31'}],'2027-01-01','10:00');
 assert.equal(check.due,1);assert.equal(check.reminders,2);assert.deepEqual(check.upcoming.map(x=>x.id),['one','late']);assert.deepEqual(check.soon.map(x=>x.id),['one']);
 console.log('Central de pendências e aviso de agenda: OK.');
+
+const renewalCode=operSource.slice(operSource.indexOf('function renewalReminder('),operSource.indexOf('function reminderItems('));
+const dueCode=operSource.slice(operSource.indexOf('function dueGroup('),operSource.indexOf('function planReceipt('));
+const {formatDay:formatDateTest}=await import('./public/monthly.mjs');
+const renewalTest=new Function('validDay','formatDay',dueCode+renewalCode+';return renewalReminder;')(validDay,formatDateTest);
+const rc={nome:'Teste',consentimentoWhatsApp:true,plano:{nome:'Mensal',cicloId:'c1',fim:'2027-02-15',pago:true}};
+assert.equal(renewalTest(rc,'2027-02-01'),null);
+assert.equal(renewalTest(rc,'2027-02-09').key,'c1-proximo');
+assert.equal(renewalTest(rc,'2027-02-15').key,'c1-vencido');
+assert.equal(renewalTest({...rc,consentimentoWhatsApp:false},'2027-02-15'),null);
+assert.equal(renewalTest({...rc,excluindo:true},'2027-02-15'),null);
+assert.equal(renewalTest({...rc,plano:{...rc.plano,cancelado:true}},'2027-02-15'),null);
+assert.equal(renewalTest({...rc,plano:{...rc.plano,pago:false}},'2027-02-01').key,'c1-pendente');
+const dailyCode=operSource.slice(operSource.indexOf('function dailyPendingSummary('),operSource.indexOf('async function checkDailyPendingNotification('));
+const dailyTest=new Function(dailyCode+';return dailyPendingSummary;')();
+assert.equal(dailyTest({due:0,reminders:0},false),'');
+assert.match(dailyTest({due:2,reminders:3},true),/2 plano.*3 mensagem.*backup/);
+console.log('Renovação assistida: lembretes por consentimento e avisos diários: OK.');

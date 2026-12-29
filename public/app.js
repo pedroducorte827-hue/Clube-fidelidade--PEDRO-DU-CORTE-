@@ -104,6 +104,7 @@ function updatePlanButtons(c){
  $('usePlan').disabled=locked||planStatus(p)!=='Ativo';
  $('payPlan').disabled=locked||!p||p.cancelado||planStatus(p)==='Vencido'||(p.pago&&p.usados>0);
  $('cancelPlan').disabled=locked||!p||p.cancelado;
+ if($('renewPlan')){$('renewPlan').hidden=!p||p.cancelado||planStatus(p)!=='Vencido';$('renewPlan').disabled=locked||!planReady||!plans.some(x=>x.id===p?.planoId&&x.ativo);}
 }
 function refreshPlanOptions(preferred){
  const select=$('choosePlan'),old=preferred||select.value;select.replaceChildren();
@@ -141,6 +142,7 @@ function renderCustomerPlan(p){
 function bindMonthly(){
  $('togglePlans').onclick=()=>{$('plansPanel').hidden=!$('plansPanel').hidden;if(!$('plansPanel').hidden){closeManagement();$('settings').hidden=true;editPlan();$('plansPanel').scrollIntoView({behavior:'smooth'});}};
  $('closePlans').onclick=()=>{$('plansPanel').hidden=true};
+ $('renewPlan').onclick=()=>{const c=clients.find(x=>x.id===selectedId);if(!c||c.excluindo||planStatus(c.plano)!=='Vencido'||!plans.some(x=>x.id===c.plano.planoId&&x.ativo))return notice('Escolha um plano ativo para renovar.');refreshPlanOptions(c.plano.planoId);$('planStart').value=todayBR();$('planPaid').checked=false;$('assignPlanBox').open=true;$('assignPlanBox').scrollIntoView({behavior:'smooth',block:'start'});notice('Renovação preparada. Confirme os dados e marque o pagamento apenas se recebido.');};
  $('newPlan').onclick=()=>editPlan();
  $('planForm').onsubmit=e=>{e.preventDefault();const id=editingPlan||cardToken();action(async()=>{const data=validatePlan({nome:$('planName').value,preco:parseMoneyBR($('planPrice').value),limite:$('planLimit').value,servico:$('planService').value,carimba:$('planStamp').checked,ativo:$('planActive').checked});await runTransaction(db,async tx=>{const ref=catalogRef(),snap=await tx.get(ref);const raw=snap.exists()?snap.data():{};const current=Array.isArray(raw.vitrinePlanos)?raw.vitrinePlanos.map(p=>({...p,ativo:true})):plans;const list=publicPlans([...current.filter(p=>p.id!==id),{id,...data}]);tx.set(doc(db,'fidelidade_planos',id),{...data,atualizadoEm:serverTimestamp()});tx.set(ref,{vitrinePlanos:list},{merge:true});});editPlan();notice('Plano mensal salvo. Assinaturas existentes permanecem com as condições contratadas.');})};
  $('assignPlan').onsubmit=e=>{
@@ -557,7 +559,7 @@ function renderPublicAgenda(){
 }
 
 // Relacionamento: sugestões automáticas, envio manual e consentimento privado.
-const REMINDER_LABELS={obrigado:'Agradecimento',retorno15:'15 dias sem retorno',retorno30:'30 dias sem retorno',aniversario:'Aniversário',perto:'Próximo do prêmio',premio:'Prêmio disponível'};
+const REMINDER_LABELS={obrigado:'Agradecimento',retorno15:'15 dias sem retorno',retorno30:'30 dias sem retorno',aniversario:'Aniversário',perto:'Próximo do prêmio',premio:'Prêmio disponível',plano:'Mensalidade e renovação'};
 function stampCorrection(old,cfg=DEFAULT_CONFIG){
  cfg=clientConfig(old,cfg);const {meta,premioCiclo}=cycle(old,cfg);
  if(!Number.isSafeInteger(old.carimbos)||old.carimbos<=0||old.carimbos>=meta||!Number.isSafeInteger(old.total)||old.total<=0)throw Error('Não há carimbos neste ciclo para retirar.');
@@ -583,6 +585,16 @@ function daysWithoutVisit(c,day=todayBR()){
 function customerActivity(c,day=todayBR()){
  const n=daysWithoutVisit(c,day);return n===null?'novo':n>=30?'inativo30':n>=15?'inativo15':'ativo';
 }
+function renewalReminder(c,day=todayBR()){
+ const p=c?.plano;if(!p||c.excluindo||c.consentimentoWhatsApp!==true||p.cancelado||!validDay(p.fim))return null;
+ const group=dueGroup(p,day);if(!group)return null;
+ const name=c.nome||'cliente',plan=p.nome||'mensal',key=String(p.cicloId||p.fim)+'-'+group;
+ let message;
+ if(group==='vencido')message='Olá, '+name+'! Seu plano '+plan+' terminou. Quer renovar e continuar aproveitando seus atendimentos? Fale comigo para combinar a renovação.';
+ else if(group==='pendente')message='Olá, '+name+'! A mensalidade do plano '+plan+' está pendente no nosso sistema. Se já pagou, pode me avisar para eu conferir? Obrigado!';
+ else message='Olá, '+name+'! Seu plano '+plan+' vence em '+formatDay(p.fim)+'. Quer combinar a renovação para continuar aproveitando seus benefícios?';
+ return {type:'plano',key,message};
+}
 function reminderItems(c,day=todayBR(),cfg=config){
  if(c.excluindo||c.consentimentoWhatsApp!==true)return [];
  const items=[],visit=stampDate(c.ultimoAtendimento),days=daysWithoutVisit(c,day),name=c.nome||'cliente';
@@ -592,6 +604,7 @@ function reminderItems(c,day=todayBR(),cfg=config){
   if(days>=30)add('retorno30',String(visit),returnMessage(c));
   else if(days>=15)add('retorno15',String(visit),returnMessage(c));
  }
+ const renewal=renewalReminder(c,day);if(renewal)add(renewal.type,renewal.key,renewal.message);
  if(c.aniversario===day.slice(5))add('aniversario',day,'Parabéns, '+name+'! 🎉 Desejamos um feliz aniversário e um ano de muitas conquistas. Conte sempre com o '+cfg.nome+'!');
  const remaining=clientCycle(c,cfg).meta-c.carimbos;
  if(c.carimbos>0&&remaining>0&&remaining<=2)add('perto',String(c.total)+'-'+c.carimbos,'Olá, '+name+'! 💈 Faltam apenas '+remaining+' carimbo(s) para ganhar '+clientCycle(c,cfg).premioCiclo+'. Venha completar seu cartão!');
@@ -621,7 +634,7 @@ function setupLoyaltyExtras(){
  <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small>Ativos (até 14 dias)</small><strong id="activeCount">0</strong></div><div><small>15 a 29 dias sem retorno</small><strong id="inactive15Count">0</strong></div><div><small>30+ dias sem retorno</small><strong id="inactive30Count">0</strong></div><div><small>Sem atendimento</small><strong id="neverCount">0</strong></div></div>
  <label>Filtrar clientes<select id="activityFilter"><option value="todos">Todos</option><option value="ativo">Ativos</option><option value="inativo15">15 a 29 dias</option><option value="inativo30">30 dias ou mais</option><option value="novo">Sem atendimento</option></select></label><div id="activityList"></div>
  <h3>Mensagens pendentes</h3><p class="muted">O sistema prepara mensagens conforme as datas e os carimbos, somente para clientes que autorizaram. Abra o WhatsApp, envie e depois marque como enviada. Não há disparo automático sem a API oficial.</p>
- <label>Tipo de lembrete<select id="reminderFilter"><option value="todos">Todos</option><option value="obrigado">Agradecimento</option><option value="retorno15">15 dias</option><option value="retorno30">30 dias</option><option value="aniversario">Aniversário</option><option value="perto">Perto do prêmio</option><option value="premio">Prêmio</option></select></label><div id="reminderList"></div>`;
+ <label>Tipo de lembrete<select id="reminderFilter"><option value="todos">Todos</option><option value="obrigado">Agradecimento</option><option value="retorno15">15 dias</option><option value="retorno30">30 dias</option><option value="aniversario">Aniversário</option><option value="perto">Perto do prêmio</option><option value="premio">Prêmio</option><option value="plano">Mensalidade e renovação</option></select></label><div id="reminderList"></div>`;
  $('agendaPanel').after(wrap);$('loyaltyClose').onclick=()=>{wrap.hidden=true;};$('activityFilter').onchange=renderRelationships;$('reminderFilter').onchange=renderRelationships;
 }
 function canonicalCardLink(t){return 'https://pedro-du-corte.web.app/#cartao='+t;}
@@ -2427,7 +2440,7 @@ function setupPremiumAdmin(){
  for(const id of ['navDashboard','navVisit','navClients','navAgenda','navManagement']){const b=$(id),fn=b.onclick;b.onclick=()=>{for(const x of ['navDashboard','navVisit','navClients','navAgenda','navManagement'])$(x).classList.toggle('active',x===id);fn();};}
  $('navDashboard').classList.add('active');document.body.classList.add('premium-admin');document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth?.currentUser&&!$('admin').hidden&&premiumDay!==todayBR())startPremiumDashboard();});
 }
-let operationalTimer=null,notifiedAppointments=new Set(),notificationInFlight=false,operationalEpoch=0;
+let operationalTimer=null,notifiedAppointments=new Set(),notificationInFlight=false,dailyNotificationInFlight=false,operationalEpoch=0;
 function operationalAdmin(){return !!(auth?.currentUser&&auth.currentUser.email===adminEmail&&auth.currentUser.emailVerified&&auth.currentUser.providerData.some(p=>p.providerId==='google.com')&&!$('admin').hidden);}
 function operationalStats(list,slots,day=todayBR(),clock=clockBR()){
  const clean=list.filter(c=>!c.excluindo),due=clean.filter(c=>!!dueGroup(c.plano,day)).length,reminders=clean.reduce((n,c)=>n+reminderItems(c,day).length,0);
@@ -2436,6 +2449,17 @@ function operationalStats(list,slots,day=todayBR(),clock=clockBR()){
  return {due,reminders,upcoming,soon};
 }
 function backupDate(){try{return localStorage.getItem('pedro-last-backup')||'';}catch{return '';}}
+function dailyPendingSummary(stats,backupDue){
+ const parts=[];if(stats.due>0)parts.push(stats.due+' plano(s) a regularizar');if(stats.reminders>0)parts.push(stats.reminders+' mensagem(ns) pendente(s)');if(backupDue)parts.push('backup recomendado');
+ return parts.length?parts.join(' · '):'';
+}
+async function checkDailyPendingNotification(stats,day,backupDue){
+ if(dailyNotificationInFlight||!clientsReady||!configReady||!operationalAdmin()||!notificationPreference()||typeof Notification==='undefined'||Notification.permission!=='granted'||!('serviceWorker' in navigator))return;
+ const summary=dailyPendingSummary(stats,backupDue);if(!summary)return;
+ try{if(localStorage.getItem('pedro-daily-pending')===day)return;}catch{return;}
+ const epoch=operationalEpoch;dailyNotificationInFlight=true;
+ try{const reg=await navigator.serviceWorker.getRegistration('/');if(!reg||epoch!==operationalEpoch||!operationalAdmin()||!notificationPreference())return;await reg.showNotification('Pedro Du Corte — pendências',{body:summary+'. Abra o painel para conferir.',icon:'/brand-icon-192.png',tag:'pedro-pendencias-'+day});if(epoch===operationalEpoch)localStorage.setItem('pedro-daily-pending',day);}catch{}finally{dailyNotificationInFlight=false;}
+}
 function notificationPreference(){try{return localStorage.getItem('pedro-agenda-notify')==='1';}catch{return false;}}
 function setOperationalText(id,value){if($(id))$(id).textContent=String(value);}
 function paintMonthlyCash(rows,day){const month=day.slice(0,7),t=financeTotals(rows.filter(r=>typeof r.dia==='string'&&r.dia.startsWith(month+'-')&&r.dia<=day));setOperationalText('monthlyRevenue',formatMoney(t.entrada));setOperationalText('monthlyExpenses',formatMoney(t.saida));setOperationalText('monthlyNet',formatMoney(t.saldo));if($('monthlyNet')){$('monthlyNet').classList.toggle('negative',t.saldo<0);$('monthlyNet').classList.toggle('positive',t.saldo>=0);}}
@@ -2444,14 +2468,15 @@ function renderOperationalAlerts(){
  const day=todayBR(),stats=operationalStats(clients,agendaReady?agendaState.horarios:[],day,clockBR());
  setOperationalText('alertsPlans',clientsReady?stats.due:'—');setOperationalText('alertsMessages',clientsReady?stats.reminders:'—');setOperationalText('alertsAgenda',agendaReady?stats.upcoming.length:'—');
  const b=backupDate();setOperationalText('alertsBackup',validDay(b)&&b<=day?'Última exportação neste aparelho: '+formatDay(b)+(b<premiumDate(day,-7)?' · Recomendada nova cópia':''):'Nenhuma exportação registrada neste aparelho.');
- setOperationalText('alertsNotificationState',notificationPreference()&&typeof Notification!=='undefined'&&Notification.permission==='granted'?'Avisos de agenda ativados neste aparelho enquanto o painel estiver aberto.':'Avisos de agenda desativados. Não há notificações com o aplicativo fechado.');
+ setOperationalText('alertsNotificationState',notificationPreference()&&typeof Notification!=='undefined'&&Notification.permission==='granted'?'Avisos de agenda e pendências ativados neste aparelho enquanto o painel estiver aberto.':'Avisos desativados. Não há notificações com o aplicativo fechado.');
+ checkDailyPendingNotification(stats,day,!validDay(b)||b>day||b<premiumDate(day,-7));
 }
 async function checkAppointmentNotification(){
  if(notificationInFlight||!agendaReady||!operationalAdmin()||!notificationPreference()||typeof Notification==='undefined'||Notification.permission!=='granted'||!('serviceWorker' in navigator))return;
  const epoch=operationalEpoch;const items=operationalStats([],agendaState.horarios).soon.filter(x=>!notifiedAppointments.has(x.id));if(!items.length)return;
  notificationInFlight=true;try{const reg=await navigator.serviceWorker.getRegistration('/');if(!reg||epoch!==operationalEpoch||!operationalAdmin())return;await reg.showNotification('Pedro Du Corte',{body:'Você tem atendimento(s) agendado(s) nos próximos 30 minutos. Confira a agenda.',icon:'/brand-icon-192.png',tag:'pedro-agenda-'+todayBR()});if(epoch===operationalEpoch)for(const x of items)notifiedAppointments.add(x.id);}catch{}finally{notificationInFlight=false;}
 }
-function startOperationalAlerts(){if(!operationalAdmin())return;if(operationalTimer===null)operationalTimer=setInterval(()=>{if(!operationalAdmin())return;if(premiumDay!==todayBR())startPremiumDashboard();renderOperationalAlerts();checkAppointmentNotification();},60000);renderOperationalAlerts();}
+function startOperationalAlerts(){if(!operationalAdmin())return;if(operationalTimer===null)operationalTimer=setInterval(()=>{if(!operationalAdmin())return;if(premiumDay!==todayBR()){startPremiumDashboard();if(clientsReady)renderClients();}renderOperationalAlerts();checkAppointmentNotification();},60000);renderOperationalAlerts();}
 function stopOperationalAlerts(){operationalEpoch++;if(operationalTimer!==null)clearInterval(operationalTimer);operationalTimer=null;notifiedAppointments.clear();for(const id of ['alertsPlans','alertsMessages','alertsAgenda'])setOperationalText(id,'—');}
 function setupOperationalAlerts(){
  if(!$('operationalAlerts'))return;
