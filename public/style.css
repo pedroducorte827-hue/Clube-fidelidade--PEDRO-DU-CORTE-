@@ -78,3 +78,23 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 .storefront-panel{margin:0 0 18px;scroll-margin-top:14px}.storefront-panel h2{font-size:clamp(22px,4vw,28px);letter-spacing:-.5px}.service-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.service-group{min-width:0;margin:0;border:1px solid #383631;border-radius:15px;background:#151617;padding:16px}.service-group h3{color:var(--custom-accent,#e5ba65);font-size:12px;letter-spacing:.8px;text-transform:uppercase;margin:0 0 9px}.service-group .storefront-item{display:flex;align-items:baseline;justify-content:space-between;gap:8px;background:transparent!important;border:0;border-bottom:1px solid #383631!important;border-radius:0;padding:12px 0}.service-group .storefront-item:last-child{border-bottom:0!important;padding-bottom:2px}.storefront-item span{min-width:0;overflow-wrap:anywhere}.storefront-item strong{color:var(--custom-accent,#e5ba65);white-space:nowrap;font-variant-numeric:tabular-nums;font-size:16px}
 .storefront-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.storefront-plan{padding:20px;border:1px solid #66502a;border-radius:16px}.storefront-plan h3{margin:0}.storefront-plan .plan-price{color:var(--custom-accent,#edca80);font-size:28px;font-weight:800;margin:7px 0 12px}.storefront-plan .plan-price small{font-size:13px;font-weight:500;color:#b4afa5}.contact-panel{border-color:#395746}.contact-panel p:last-child{margin-bottom:0}.member-panel{border-color:#6b5632}.member-panel details{border:1px solid #665330;background:#24221d;border-radius:12px;padding:13px}.member-panel summary{color:#ebd3a1;font-weight:700;cursor:pointer}.member-panel .eyebrow{margin-bottom:8px}
 @media(max-width:640px){.storefront-home .storefront-hero{grid-template-columns:1fr;gap:15px;padding:22px}.storefront-logo{order:-1;justify-content:start}.storefront-logo .brand-lockup{width:155px;max-height:108px}.storefront-hero h1{font-size:38px}.storefront-hero p{font-size:15px}.service-menu,.storefront-grid{grid-template-columns:1fr}.service-group{padding:13px 16px}}
+
+/* Vitrine compacta: um único contato comercial e tabela sob demanda. */
+.storefront-home .storefront-hero{gap:26px}
+.hero-contact{display:grid;gap:8px;margin:0 0 3px}
+.hero-contact-copy{border-top:1px solid #ffffff18;padding-top:12px}
+.hero-contact-copy strong{font-size:14px;color:#f1e6d4;font-weight:700}
+.storefront-hero .hero-contact-copy p{font-size:13px;line-height:1.45;margin:3px 0 4px;color:#b7b4ac}
+.storefront-home .contact-cta{min-height:54px;display:grid;grid-template-columns:24px 1fr 20px;gap:10px;align-items:center;border:1px solid #34d57b;text-align:left;box-shadow:none}
+.storefront-home .contact-cta span:last-child{margin:0;justify-self:end}
+.storefront-hero .contact-number{font-size:12px;text-align:center;margin:0;color:#b7b4ac;font-variant-numeric:tabular-nums}
+.price-toggle{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;min-height:54px!important;padding:13px 16px!important;border-color:#8a6b39!important;color:#f1d49d!important;background:#24211c!important}
+.price-chevron{font-size:23px;line-height:1;transition:transform .16s}
+.price-toggle[aria-expanded=true] .price-chevron{transform:rotate(180deg)}
+.price-panel{background:#171819;border-color:#5d5038}
+.price-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.price-panel-heading h2{margin:0;line-height:1.15}
+.price-close{min-height:39px;padding:7px 12px;font-size:13px;white-space:nowrap}
+.price-panel .service-group{background:#1b1c1e;border-color:#343536}
+.price-panel .service-group h3{border-bottom:1px solid #605139;padding-bottom:9px}
+@media(max-width:640px){.storefront-home .storefront-hero{gap:16px;padding:22px}.storefront-logo{justify-content:center}.storefront-logo .brand-lockup{width:180px;max-height:125px}.storefront-hero .eyebrow{text-align:center}.storefront-hero h1{text-align:center;font-size:clamp(31px,9vw,39px)}.storefront-hero #publicHeroIntro{text-align:center;margin-bottom:18px}.hero-contact-copy{text-align:center}.member-entry{margin-top:10px}.price-panel-heading h2{font-size:21px}}

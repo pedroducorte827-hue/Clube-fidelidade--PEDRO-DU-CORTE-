@@ -99,3 +99,11 @@ assert.equal(publicPrefs().showPlans,false);assert.equal(publicPrefs({title:'Tí
 const grouped=serviceGroups([{nome:'Corte',preco:4500},{nome:'Luzes',preco:10000},{nome:'Sobrancelha',preco:1500},{nome:'Outro',preco:3000}]);assert.deepEqual(grouped.map(g=>g.items[0].preco),[4500,1500,10000,3000]);
 const publicHtml=readFileSync(new URL('./public/index.html',import.meta.url),'utf8');assert.doesNotMatch(publicHtml.slice(publicHtml.indexOf('<section id="home"'),publicHtml.indexOf('<section id="card"')),/class="stamps"|id="sample"/);assert.doesNotMatch(operSource,/renderStamps\('sample'/);assert.match(operSource,/hidden=!plansVisible\(/);
 console.log('Vitrine pública, preços agrupados e clube exclusivo: OK.');
+
+// Preços começam fechados, alternam com o botão e respeitam o ADM.
+const priceCode=operSource.slice(operSource.indexOf('function setPublicPrices('),operSource.indexOf('function renderStorefront('));
+const priceNodes={publicServicesSection:{hidden:true},heroPrices:{hidden:false,setAttribute(k,v){this[k]=v}},heroPricesLabel:{}};
+const priceConfig={aparencia:{showServices:true}};const togglePrice=new Function('$','publicPrefs','config',priceCode+';return setPublicPrices;')(id=>priceNodes[id],publicPrefs,priceConfig);
+assert.match(operSource,/<section class="panel storefront-panel price-panel" id="publicServicesSection" hidden>/);assert.match(publicHtml,/id="heroPrices"[^>]*aria-expanded="false"/);togglePrice(true);assert.equal(priceNodes.publicServicesSection.hidden,false);assert.equal(priceNodes.heroPrices['aria-expanded'],'true');togglePrice(false);assert.equal(priceNodes.publicServicesSection.hidden,true);priceConfig.aparencia.showServices=false;togglePrice(true);assert.equal(priceNodes.publicServicesSection.hidden,true);
+assert.equal((publicHtml.match(/id="heroContact"/g)||[]).length,1);assert.doesNotMatch(operSource,/id="publicContact"|id="memberContact"/);
+console.log('Contato único e tabela de preços sob demanda: OK.');

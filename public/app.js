@@ -376,15 +376,21 @@ function setupPublicHome(){
  home.classList.add('storefront-home');
  $('mode').textContent='Barbearia';
   const wrap=document.createElement('div');wrap.id='storefront';wrap.innerHTML=`
- <section class="panel storefront-panel" id="publicServicesSection"><h2 id="publicServicesTitle">Serviços e preços</h2><div id="publicServices" class="service-menu" aria-live="polite"></div></section>
+ <section class="panel storefront-panel price-panel" id="publicServicesSection" hidden><div class="price-panel-heading"><h2 id="publicServicesTitle">Serviços e preços</h2><button id="closePublicPrices" class="secondary price-close" type="button" aria-label="Fechar tabela de preços">Fechar ×</button></div><div id="publicServices" class="service-menu" aria-live="polite"></div></section>
  <section class="panel storefront-panel" id="publicPlansSection" hidden><h2 id="publicPlansTitle">Planos mensais</h2><div id="publicPlans" class="storefront-grid"></div><p id="publicPlansInfo" class="muted"></p></section>
- <section class="panel storefront-panel contact-panel" id="publicContactSection" hidden><h2 id="publicContactTitle">Faça parte do clube</h2><p id="publicContactIntro">Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.</p><a id="publicContact" class="whatsapp-green storefront-link contact-cta" target="_blank" rel="noopener noreferrer" hidden><span aria-hidden="true">☏</span> Conversar no WhatsApp <span aria-hidden="true">↗</span></a><p id="publicContactInfo" class="muted"></p></section>
- <section class="panel storefront-panel member-panel" id="memberAccess"><div class="eyebrow">CLUBE EXCLUSIVO</div><h2>Seu cartão de fidelidade</h2><p>Os carimbos, recompensas e histórico são exclusivos dos membros cadastrados. Acesse com seu link individual recebido pelo WhatsApp.</p><details id="memberDetails"><summary>Já sou membro — acessar meu cartão</summary><form id="publicCardForm"><label>Link do seu cartão<input id="publicCardLink" placeholder="Cole aqui o seu link individual" autocomplete="off" required></label><button class="primary" type="submit">Acessar meu cartão</button></form></details><a id="memberContact" class="storefront-link secondary" hidden target="_blank" rel="noopener noreferrer">Quero fazer parte do clube</a></section>`;
+ <section class="panel storefront-panel member-panel" id="memberAccess"><div class="eyebrow">CLUBE EXCLUSIVO</div><h2>Seu cartão de fidelidade</h2><p>Os carimbos, recompensas e histórico são exclusivos dos membros cadastrados. Acesse com seu link individual recebido pelo WhatsApp.</p><details id="memberDetails"><summary>Já sou membro — acessar meu cartão</summary><form id="publicCardForm"><label>Link do seu cartão<input id="publicCardLink" placeholder="Cole aqui o seu link individual" autocomplete="off" required></label><button class="primary" type="submit">Acessar meu cartão</button></form></details></section>`;
  home.append(wrap);setupPublicAgenda();
  $('heroMember').onclick=()=>{$('memberDetails').open=true;$('memberAccess').scrollIntoView({behavior:'smooth',block:'start'});};
- $('heroPrices').onclick=()=>$('publicServicesSection').scrollIntoView({behavior:'smooth',block:'start'});
+ $('heroPrices').onclick=()=>setPublicPrices($('publicServicesSection').hidden,true);
+ $('closePublicPrices').onclick=()=>setPublicPrices(false,true);
  $('publicCardForm').onsubmit=e=>{e.preventDefault();const t=cardTokenFromText($('publicCardLink').value);if(!t){notice('Cole o link individual do Clube Fidelidade que recebeu do Pedro.');return;}const u=new URL(location.href);u.search='';u.hash='cartao='+t;if(location.pathname!=='/')u.pathname='/';if(u.pathname===location.pathname&&u.search===location.search){location.hash=u.hash;location.reload();}else location.assign(u.href);};
  renderStorefront();
+}
+function setPublicPrices(open,move=false){
+ const panel=$('publicServicesSection'),button=$('heroPrices');if(!panel||!button)return;
+ const expanded=open===true&&publicPrefs(config.aparencia).showServices;
+ panel.hidden=!expanded;button.setAttribute('aria-expanded',String(expanded));$('heroPricesLabel').textContent=expanded?'Ocultar serviços e preços':'Ver serviços e preços';
+ if(move){if(expanded)panel.scrollIntoView({behavior:'smooth',block:'start'});else if(!button.hidden){button.focus({preventScroll:true});button.scrollIntoView({behavior:'smooth',block:'center'});}}
 }
 function renderStorefront(){
  renderPublicAgenda();applyPublicPrefs();if(!$('storefront'))return;
@@ -394,9 +400,9 @@ function renderStorefront(){
  if(configReady&&!safeServices.length)empty(servicesRoot,'Consulte os serviços disponíveis com o Pedro.');
  for(const p of publicCatalog.planos||[]){const card=document.createElement('article');card.className='storefront-plan';const name=document.createElement('h3');name.textContent=p.nome;const price=document.createElement('div');price.className='plan-price';price.textContent=formatMoney(p.preco);const per=document.createElement('small');per.textContent=' / mês';price.append(per);const includes=document.createElement('p');includes.textContent=p.limite+' atendimento(s) por mês · '+p.servico+(p.carimba?' · Também acumula carimbos':'');card.append(name,price,includes);const href=contactHref('Olá, Pedro! Tenho interesse no plano mensal '+p.nome+' ('+formatMoney(p.preco)+' / mês).');if(href){const a=document.createElement('a');a.className='primary storefront-link';a.textContent='Quero este plano';a.href=href;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}plansRoot.append(card);}
  $('publicPlansInfo').textContent='Escolha um plano e confirme a contratação diretamente com o Pedro.';
- const href=contactHref('Olá, Pedro! Gostaria de saber mais sobre seus serviços e o Clube Fidelidade.');
+ const href=contactHref('Olá, Pedro! Gostaria de combinar um atendimento ou saber mais sobre o Clube Fidelidade.');
  const canContact=configReady&&publicPrefs(config.aparencia).showContact&&!!href;
- for(const [id,url] of [['publicContact',href],['heroContact',contactHref('Olá, Pedro! Gostaria de combinar um atendimento.')],['memberContact',contactHref('Olá, Pedro! Quero fazer parte do Clube Fidelidade.')]]){const link=$(id);link.hidden=!canContact;if(canContact)link.href=url;else link.removeAttribute('href');}
+ const contact=$('heroContact');contact.hidden=!canContact;if(canContact)contact.href=href;else contact.removeAttribute('href');
  $('publicContactInfo').textContent=href?'WhatsApp: '+displayBusinessPhone(publicCatalog.whatsapp):'O contato comercial será disponibilizado em breve.';
 }
 function setupBusinessContact(){
@@ -521,7 +527,7 @@ function setupPublicAgenda(){
  if($('publicAgenda'))return;
  const section=document.createElement('section');section.className='panel storefront-panel';section.id='publicAgenda';section.hidden=true;
  section.innerHTML=`<h2>Agendar atendimento</h2><p>Escolha um horário disponível e envie seu pedido. O horário só é confirmado quando o Pedro responder.</p><form id="publicAgendaForm"><label>Data<select id="publicAgendaDay" required></select></label><label>Horário<select id="publicAgendaSlot" required></select></label><label>Serviço<select id="publicAgendaService" required></select></label><label>Seu nome<input id="publicAgendaName" required maxlength="100" autocomplete="given-name"></label><button class="primary" type="submit" id="publicAgendaSend">Solicitar pelo WhatsApp</button></form><p id="publicAgendaInfo" class="muted"></p>`;
- $('storefront').prepend(section);$('publicAgendaDay').onchange=renderPublicSlots;
+ $('publicServicesSection').after(section);$('publicAgendaDay').onchange=renderPublicSlots;
  $('publicAgendaForm').onsubmit=e=>{e.preventDefault();const agenda=publicCatalog.agenda||{},slot=(agenda.horarios||[]).find(s=>s.id===$('publicAgendaSlot').value),nome=$('publicAgendaName').value.trim(),servico=$('publicAgendaService').value;
  if(!agenda.ativo||!slot||!slotFuture(slot)||nome.length<2||!servico){notice('Selecione um horário válido e informe seu nome.');return;}
  const href=contactHref('Olá, Pedro! Quero solicitar um agendamento.\nNome: '+nome+'\nServiço: '+servico+'\nData: '+formatDay(slot.dia)+'\nHorário: '+slot.hora+' até '+slot.fim+'\nAguardo sua confirmação.');
@@ -2182,7 +2188,9 @@ function applyPublicPrefs(){
  const v=publicPrefs(config.aparencia);
  document.body.dataset.accent=v.accent;
  for(const [id,key] of [['publicEyebrow','eyebrow'],['publicHeroTitle','title'],['publicHeroIntro','intro'],['publicCardTitle','cardTitle'],['publicServicesTitle','servicesTitle'],['publicPlansTitle','plansTitle'],['publicContactTitle','contactTitle'],['publicContactIntro','contactIntro']])if($(id))$(id).textContent=v[key];
- for(const [id,key] of [['publicServicesSection','showServices'],['heroPrices','showServices'],['publicContactSection','showContact']])if($(id))$(id).hidden=!v[key]||(key==='showContact'&&!configReady);
+ if($('heroPrices'))$('heroPrices').hidden=!v.showServices;
+ if(!v.showServices)setPublicPrices(false);
+ if($('publicContactSection'))$('publicContactSection').hidden=!v.showContact||!configReady;
  if($('publicPlansSection'))$('publicPlansSection').hidden=!plansVisible(config.aparencia,publicCatalog.planos,configReady);
 }
 function fillPublicPrefs(){
