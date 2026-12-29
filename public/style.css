@@ -134,3 +134,5 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 #profileStatus,#profileMoneyNote,#profilePlanPending{font-size:.81rem}
 #memberProfileBenefits{border-color:#8b7044}#memberProfileBenefits h2{color:var(--custom-accent,#e7c47e)}
 @media(min-width:680px){.client-profile .profile-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.client-profile .profile-photos{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.public-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}.public-gallery-grid figure{margin:0;min-width:0}.public-gallery-grid img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px}.public-gallery-grid figcaption{padding:6px 0;overflow-wrap:anywhere}
