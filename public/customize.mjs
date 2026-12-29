@@ -29,15 +29,24 @@ export function messagePrefs(raw={},strict=false){
  return out;
 }
 export function renderTemplate(template,vars){return String(template).replace(/\{([a-zA-Z]+)\}/g,(_,k)=>String(Object.hasOwn(vars,k)?vars[k]??'':''));}
-export const PUBLIC_DEFAULTS=Object.freeze({eyebrow:'CLUBE EXCLUSIVO',title:'Seu próximo corte vale mais.',intro:'Acumule carimbos a cada atendimento válido e acompanhe seus benefícios no cartão digital.',cardTitle:'Seu cartão VIP',contactTitle:'Faça parte do clube',contactIntro:'Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.',servicesTitle:'Serviços e preços',plansTitle:'Planos mensais',showServices:true,showPlans:true,showContact:true,accent:'ouro'});
+export const PUBLIC_DEFAULTS=Object.freeze({eyebrow:'BARBEARIA • PEDRO DU CORTE',title:'Seu estilo, nosso cuidado.',intro:'Corte, barba e acabamento com atenção aos detalhes. Conheça os serviços, confira os preços e fale diretamente com o Pedro.',cardTitle:'Seu cartão VIP',contactTitle:'Vamos cuidar do seu visual?',contactIntro:'Fale diretamente pelo WhatsApp para combinar seu atendimento ou tirar dúvidas.',servicesTitle:'Serviços e preços',plansTitle:'Planos mensais',showServices:true,showPlans:false,showContact:true,accent:'ouro'});
 export function publicPrefs(raw={},strict=false){
  raw=raw&&typeof raw==='object'?raw:{};
  const out={};for(const k of ['eyebrow','title','intro','cardTitle','contactTitle','contactIntro','servicesTitle','plansTitle']){
   const max=k.endsWith('Intro')||k==='intro'?350:100;const v=typeof raw[k]==='string'?raw[k].trim():'';
   if(strict&&(!v||v.length>max))throw Error('Preencha todos os textos da página dentro do limite.');
-  out[k]=v&&v.length<=max?v:PUBLIC_DEFAULTS[k];
+  const old={eyebrow:'CLUBE EXCLUSIVO',title:'Seu próximo corte vale mais.',intro:'Acumule carimbos a cada atendimento válido e acompanhe seus benefícios no cartão digital.',contactTitle:'Faça parte do clube',contactIntro:'Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.'};
+  out[k]=v&&v.length<=max&&(strict||v!==old[k])?v:PUBLIC_DEFAULTS[k];
  }
- for(const k of ['showServices','showPlans','showContact'])out[k]=raw[k]!==false;
+ for(const k of ['showServices','showPlans','showContact'])out[k]=k==='showPlans'?raw[k]===true:raw[k]!==false;
  out.accent=['ouro','vermelho','verde','branco'].includes(raw.accent)?raw.accent:'ouro';
  return out;
+}
+
+// A seção existe somente quando o ADM autoriza e há pelo menos um plano publicado.
+export function plansVisible(prefs,plans,ready=true){return ready===true&&publicPrefs(prefs).showPlans&&Array.isArray(plans)&&plans.length>0;}
+export function serviceGroups(services){
+ const groups=[{title:'Corte e barba',items:[]},{title:'Acabamento e cuidados',items:[]},{title:'Química e estilo',items:[]},{title:'Outros serviços',items:[]}];
+ for(const s of services){const key=String(s.nome||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const i=/corte|barba|navalh/.test(key)?0:/pezinho|sobrancelha|acabamento|hidratacao|limpeza/.test(key)?1:/alisante|alisamento|luzes|nevou|coloracao|platinado|pigmentacao|progressiva/.test(key)?2:3;groups[i].items.push(s);}
+ return groups.filter(g=>g.items.length).map(g=>({...g,items:[...g.items].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))}));
 }

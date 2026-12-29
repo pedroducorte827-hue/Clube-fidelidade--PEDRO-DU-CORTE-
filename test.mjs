@@ -92,3 +92,10 @@ assert.equal(publicPrefs({showPlans:false,accent:'verde'}).showPlans,false);asse
 assert.equal(renewalTestBase(rc,'2027-02-09',customPrefs,{}),null);
 assert.equal(renewalTestBase(rc,'2027-02-15',messagePrefs({enabled:{planoVencido:false}}),{}),null);
 console.log('Personalização de textos, visibilidade, prazos e mensagens: OK.');
+
+const {plansVisible,serviceGroups}=await import('./public/customize.mjs');
+assert.equal(plansVisible({},[{nome:'Plano'}]),false);assert.equal(plansVisible({showPlans:true},[]),false);assert.equal(plansVisible({showPlans:true},[{nome:'Plano'}],false),false);assert.equal(plansVisible({showPlans:true},[{nome:'Plano'}]),true);
+assert.equal(publicPrefs().showPlans,false);assert.equal(publicPrefs({title:'Título personalizado'}).title,'Título personalizado');
+const grouped=serviceGroups([{nome:'Corte',preco:4500},{nome:'Luzes',preco:10000},{nome:'Sobrancelha',preco:1500},{nome:'Outro',preco:3000}]);assert.deepEqual(grouped.map(g=>g.items[0].preco),[4500,1500,10000,3000]);
+const publicHtml=readFileSync(new URL('./public/index.html',import.meta.url),'utf8');assert.doesNotMatch(publicHtml.slice(publicHtml.indexOf('<section id="home"'),publicHtml.indexOf('<section id="card"')),/class="stamps"|id="sample"/);assert.doesNotMatch(operSource,/renderStamps\('sample'/);assert.match(operSource,/hidden=!plansVisible\(/);
+console.log('Vitrine pública, preços agrupados e clube exclusivo: OK.');
