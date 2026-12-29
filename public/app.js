@@ -643,6 +643,7 @@ function setupLoyaltyExtras(){
  $('removeStamp').onclick=()=>{const c=clients.find(x=>x.id===selectedId);if(c&&confirm('Retirar um carimbo do ciclo atual? Isso não altera prêmios já conquistados nem pagamentos.'))removeStamp(c);};
  $('showQR').onclick=()=>{const c=clients.find(x=>x.id===selectedId);if(!c||c.excluindo||!validToken(c.token))return notice('Cartão indisponível.');if(!$('qrAdmin').hidden)return closeClientQR();openClientQR(c);};
  $('closeQR').onclick=()=>closeClientQR(true);
+ $('generatePrintCard').onclick=()=>generateClientPrintCard();
  const wrap=document.createElement('section');wrap.id='loyaltyPanel';wrap.className='panel';wrap.hidden=true;
  wrap.innerHTML=`<div class="heading"><h2>Clientes e lembretes</h2><button type="button" class="secondary" id="loyaltyClose">Fechar</button></div>
  <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small id="activeLabel">Ativos (até 14 dias)</small><strong id="activeCount">0</strong></div><div><small id="inactive15Label">15 a 29 dias sem retorno</small><strong id="inactive15Count">0</strong></div><div><small id="inactive30Label">30+ dias sem retorno</small><strong id="inactive30Count">0</strong></div><div><small>Sem atendimento</small><strong id="neverCount">0</strong></div></div>
@@ -656,7 +657,7 @@ function quickClientQR(id){
  openClient(id,false);openClientQR(c);
 }
 function closeClientQR(move=false){
- const panel=$('qrAdmin');if(!panel)return;panel.hidden=true;panel.dataset.token='';$('qrAdminImage')?.replaceChildren();if($('qrClientName'))$('qrClientName').textContent='';const button=$('showQR');if(button){button.textContent='Gerar QR Code do cartão';button.setAttribute('aria-expanded','false');if(move)button.focus();}
+ const panel=$('qrAdmin');if(!panel)return;panel.hidden=true;panel.dataset.token='';$('qrAdminImage')?.replaceChildren();const print=$('memberPrintResult');if(print){print.hidden=true;print.dataset.request='';print.replaceChildren();}if($('qrClientName'))$('qrClientName').textContent='';const button=$('showQR');if(button){button.textContent='Gerar QR Code do cartão';button.setAttribute('aria-expanded','false');if(move)button.focus();}
 }
 function openClientQR(c){
  if(!c||c.excluindo||!validToken(c.token))return false;
@@ -669,6 +670,54 @@ function renderQR(root,link){
  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(matrix[y][x])ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);
  const download=document.createElement('a');download.className='secondary storefront-link';download.style.cssText='display:block;text-align:center;padding:10px;text-decoration:none;border-radius:9px;margin:8px 0';download.href=canvas.toDataURL('image/png');download.download='cartao-pedro-du-corte.png';download.textContent='Baixar QR Code';root.append(canvas,download);
  }catch(e){empty(root,'Não foi possível gerar o QR Code. Use o link individual.');}
+}
+// Cartão físico: 1020 x 660 px, proporção exata de 85 x 55 mm; QR com margem branca.
+function printTextFit(ctx,value,x,y,maxWidth,size,weight='600',min=24){
+ let text=String(value||'').trim();let font=size;
+ const setFont=()=>{ctx.font=weight+' '+font+'px Arial, sans-serif';};setFont();
+ while(font>min&&ctx.measureText(text).width>maxWidth){font--;setFont();}
+ if(ctx.measureText(text).width>maxWidth){const units=Array.from(text);while(units.length&&ctx.measureText(units.join('')+'…').width>maxWidth)units.pop();text=units.join('')+'…';}
+ ctx.fillText(text,x,y);return text;
+}
+function drawMemberPrintCard(canvas,matrix,memberName,brand,logo){
+ if(!Array.isArray(matrix)||!matrix.length||!matrix.every(row=>row.length===matrix.length))throw Error('QR Code inválido.');
+ canvas.width=1020;canvas.height=660;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível desenhar o cartão.');
+ ctx.fillStyle='#101113';ctx.fillRect(0,0,1020,660);
+ const gradient=ctx.createLinearGradient(0,0,640,660);gradient.addColorStop(0,'#252017');gradient.addColorStop(1,'#111214');ctx.fillStyle=gradient;ctx.fillRect(18,18,984,624);
+ ctx.strokeStyle='#ba9452';ctx.lineWidth=3;ctx.strokeRect(18,18,984,624);
+ ctx.fillStyle='#d6b477';ctx.fillRect(56,56,54,5);
+ if(logo&&logo.naturalWidth>0&&logo.naturalHeight>0){const scale=Math.min(260/logo.naturalWidth,152/logo.naturalHeight),w=logo.naturalWidth*scale,hh=logo.naturalHeight*scale;ctx.drawImage(logo,56,75,w,hh);}else{ctx.fillStyle='#e7c98e';printTextFit(ctx,brand,56,150,510,42,'700',28);}
+ ctx.fillStyle='#c8a66a';printTextFit(ctx,String(brand||'Pedro Du Corte').toUpperCase(),56,254,530,25,'700',20);
+ ctx.fillStyle='#fff5e5';printTextFit(ctx,'CLUBE FIDELIDADE',56,312,530,45,'700',33);
+ ctx.fillStyle='#d6b477';printTextFit(ctx,'CARTÃO INDIVIDUAL',56,352,530,23,'700',19);
+ ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,56,423,530,44,'700',26);
+ ctx.fillStyle='#bdb9b0';printTextFit(ctx,'Acompanhe seus carimbos',56,490,530,28,'500',23);printTextFit(ctx,'e recompensas pelo celular.',56,526,530,28,'500',23);
+ ctx.fillStyle='#c6a36b';printTextFit(ctx,'Apresente este cartão no atendimento.',56,600,530,21,'600',18);
+ ctx.fillStyle='#25231f';ctx.fillRect(621,75,345,510);ctx.strokeStyle='#665332';ctx.lineWidth=2;ctx.strokeRect(621,75,345,510);
+ ctx.fillStyle='#e6c78e';ctx.textAlign='center';printTextFit(ctx,'ESCANEIE AQUI',793,125,310,24,'700',19);
+ const n=matrix.length,scale=Math.floor(310/(n+8)),side=(n+8)*scale,x=Math.floor(793-side/2),y=153+Math.floor((310-side)/2);
+ if(scale<3)throw Error('QR Code muito grande para impressão.');
+ ctx.fillStyle='#fff';ctx.fillRect(x,y,side,side);ctx.fillStyle='#000';for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(matrix[row][col])ctx.fillRect(x+(col+4)*scale,y+(row+4)*scale,scale,scale);
+ ctx.fillStyle='#f4e8d4';printTextFit(ctx,'Veja seu cartão',793,510,300,26,'700',23);ctx.fillStyle='#c7bda9';printTextFit(ctx,'Câmera do celular',793,548,300,21,'500',18);ctx.textAlign='left';
+ return {width:canvas.width,height:canvas.height,qr:{x,y,side,moduleSize:scale}};
+}
+function loadPrintLogo(src){
+ return new Promise(resolve=>{const image=new Image();let settled=false;const finish=img=>{if(settled)return;settled=true;clearTimeout(timer);resolve(img);};const timer=setTimeout(()=>finish(null),5000);image.onload=()=>finish(image);image.onerror=()=>finish(null);image.src=src;});
+}
+function printMemberCardImage(uri){
+ const w=window.open('','_blank');if(!w){notice('O navegador bloqueou a impressão. Baixe o cartão em PNG e imprima no tamanho 85 × 55 mm.');return;}
+ try{w.opener=null;const d=w.document;d.title='Cartão fidelidade — impressão';const style=d.createElement('style');style.textContent='@page{size:85mm 55mm;margin:0}html,body{margin:0;padding:0}body{font-family:Arial,sans-serif;background:#fff}img{display:block;width:85mm;height:55mm;object-fit:contain}button,p{margin:12px}@media print{button,p{display:none!important}body{width:85mm;height:55mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}';d.head.append(style);const img=d.createElement('img');img.alt='Cartão fidelidade para impressão';const btn=d.createElement('button');btn.textContent='Imprimir cartão';btn.onclick=()=>w.print();const hint=d.createElement('p');hint.textContent='Tamanho: 85 × 55 mm, escala 100%, sem margens. Se necessário, escolha o papel na impressora.';d.body.append(img,btn,hint);img.src=uri;}catch(e){w.close();notice('Não foi possível abrir a impressão. Baixe o PNG.');}
+}
+async function generateClientPrintCard(){
+ const c=clients.find(x=>x.id===selectedId),panel=$('qrAdmin'),root=$('memberPrintResult');if(!c||c.excluindo||!validToken(c.token)||panel.hidden||panel.dataset.token!==c.token)return notice('Abra o QR Code do cliente primeiro.');
+ const request=Date.now()+'-'+Math.random();root.dataset.request=request;root.hidden=false;root.replaceChildren();empty(root,'Preparando o cartão…');
+ const logo=await loadPrintLogo(config.logo||'/brand-logo.webp');
+ if(root.dataset.request!==request||panel.hidden||panel.dataset.token!==c.token)return;
+ root.replaceChildren();try{const canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Prévia do cartão físico de '+c.nome);const link=linkFor(c.token);drawMemberPrintCard(canvas,localQRMatrix(link),c.nome,config.nome,logo);
+ const uri=canvas.toDataURL('image/png');const download=document.createElement('a');download.href=uri;download.download='cartao-clube-fidelidade.png';download.className='primary storefront-link';download.textContent='Baixar cartão em PNG';
+ const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Imprimir cartão (85 × 55 mm)';print.onclick=()=>printMemberCardImage(uri);
+ const note=document.createElement('p');note.className='muted';note.textContent='Imagem em alta resolução. Imprima em escala de 100% no tamanho indicado.';root.append(canvas,download,print,note);root.scrollIntoView({behavior:'smooth',block:'nearest'});
+ }catch(e){empty(root,'Não foi possível gerar o cartão. Tente novamente ou baixe somente o QR Code.');}
 }
 function loadExtraClient(c){
  $('editBirthday').value=displayBirthday(c.aniversario);$('editCustomerGroup').value=customerGroup(c)==='sem'?'':customerGroup(c);$('service').value=customerGroup(c)==='ambos'?'Corte + barba':customerGroup(c)==='barba'?'Barba':'Corte';$('editConsent').checked=c.consentimentoWhatsApp===true;closeClientQR();$('redeemedTotal').textContent='Prêmios resgatados: carregando...';

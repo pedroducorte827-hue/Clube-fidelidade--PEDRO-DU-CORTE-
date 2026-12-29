@@ -107,3 +107,6 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 
 /* Acesso direto ao QR individual, também em telas pequenas. */
 #list .client-row-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}#list .client-row-actions button{min-height:43px;padding:9px 12px;font-size:13px;white-space:nowrap}#list .client-quick-qr{font-weight:800}.client-qr-panel{scroll-margin-top:16px}#publicQRButton{order:0;width:100%;margin:0 0 12px;min-height:48px}#publicQR{order:0;margin:0 0 14px}#list .client>div:first-child{flex:1;min-width:0}@media(max-width:540px){#list .client{align-items:stretch;flex-direction:column;gap:10px}#list .client-row-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}#list .client-row-actions button{min-height:45px}}
+
+/* Prévia do cartão físico individual. */
+.member-print-area{border-top:1px solid #6a5838;padding-top:18px;margin-top:18px}.member-print-area h3{font-size:17px;margin:0 0 6px}.member-print-area>button,.member-print-result>button{width:100%;min-height:48px}.member-print-result{margin-top:15px}.member-print-result canvas{display:block;width:100%;max-width:540px;height:auto;margin:0 auto 15px;border-radius:9px;box-shadow:0 10px 30px #0005}.member-print-result .storefront-link{margin-bottom:10px}.member-print-result>p{margin-top:10px}
