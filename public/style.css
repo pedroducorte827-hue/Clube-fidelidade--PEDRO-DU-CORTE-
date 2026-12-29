@@ -114,3 +114,23 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 #invitePanel .invite-row{padding:12px 0;border-bottom:1px solid #484136}#invitePanel .invite-row small{display:block;color:#bdb9b0}#invitePanel .invite-row .actions{margin:8px 0 3px}#invitePrintArea,#inviteApproval{border-top:1px solid #665330;padding-top:18px;margin-top:18px}#invitePrintResult canvas{display:block;width:100%;max-width:540px;height:auto;margin:0 auto 14px;border-radius:8px}#invitePrintResult button,#invitePrintClose,#inviteApprovalClose{width:100%;margin:8px 0}#enrollment .brand-lockup{width:180px}#enrollmentStatus{color:#e8c783;font-weight:600}#enrollmentStatus:empty{display:none}
 
 .invite-bulk-actions{display:grid;gap:9px;border:1px solid #4e4432;border-radius:13px;background:#22201b;padding:14px;margin:12px 0 16px}.invite-bulk-actions p{margin:0}.invite-bulk-actions button{width:100%;min-height:47px}#invitePanel .invite-row .actions .danger{grid-column:1/-1}
+
+/* Ficha individual do cliente: dados privados, controles responsivos. */
+.client-profile{margin:18px 0;padding:16px;background:#191a1b;border:1px solid #655333;border-radius:16px}
+.client-profile>summary{font-size:1.08rem;font-weight:750;color:var(--custom-accent,#e7c47e);cursor:pointer;padding:4px 0}
+.client-profile h3{margin:18px 0 8px;color:#f4e6c9;font-size:1rem}
+.client-profile .profile-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.profile-metrics>div{min-width:0;background:#23211d;border:1px solid #4e4433;border-radius:12px;padding:11px}
+.profile-metrics small{display:block;color:#bdb9b0;line-height:1.35;font-size:.77rem}
+.profile-metrics strong{display:block;font-size:clamp(.93rem,3.6vw,1.17rem);color:#e9c985;line-height:1.3;overflow-wrap:anywhere;margin-top:5px}
+.client-profile .profile-section{border-top:1px solid #55452e;margin-top:18px;padding-top:5px}
+.client-profile .profile-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.profile-photo{display:grid;gap:6px;background:#23211e;padding:8px;border-radius:12px;min-width:0}
+.profile-photo img{width:100%;height:auto;aspect-ratio:4/5;object-fit:contain;background:#111;border-radius:8px}
+.profile-photo small{overflow-wrap:anywhere;color:#ddd0b5;font-size:.77rem}
+.profile-photo button{font-size:.75rem;min-height:38px;padding:6px}
+.client-profile form{margin:12px 0}.client-profile form button,.client-profile #profileRefresh{width:100%;margin-top:6px}
+.client-profile .plan-item{gap:8px;overflow-wrap:anywhere}.client-profile .plan-item button{font-size:.8rem;margin-top:4px}
+#profileStatus,#profileMoneyNote,#profilePlanPending{font-size:.81rem}
+#memberProfileBenefits{border-color:#8b7044}#memberProfileBenefits h2{color:var(--custom-accent,#e7c47e)}
+@media(min-width:680px){.client-profile .profile-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.client-profile .profile-photos{grid-template-columns:repeat(4,minmax(0,1fr))}}
