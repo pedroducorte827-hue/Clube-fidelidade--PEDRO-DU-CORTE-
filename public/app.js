@@ -41,7 +41,7 @@ async function init(){
  if(!adminMode){
   if(!token)return;
   if(!validToken(token)){setupPublicHome();show('home');notice('Link do cartão inválido. Solicite um novo ao barbeiro.');return;}
-  onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){activeCard=null;setupPublicHome();show('home');notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
+  onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){if(readRememberedCard()?.token===token)forgetRememberedCard();activeCard=null;setupPublicHome();show('home');notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
  }
  $('mode').textContent='Administração';auth=authSDK.getAuth(app);
  authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadMessagePrefs();startPremiumDashboard();loadPlans();loadManagement();loadAgendaAdmin();proLoad();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));clientsReady=true;renderClients();syncCategoryCustomers();},e=>{clientsReady=false;renderOperationalAlerts();notice(errorMessage(e))});});
@@ -371,6 +371,18 @@ function cardTokenFromText(text){
  const input=String(text||'').trim();if(validToken(input))return input;
  try{const u=new URL(input);if(u.protocol!=='https:'||!['pedro-du-corte.web.app','pedro-du-corte.firebaseapp.com'].includes(u.hostname))return '';const t=new URLSearchParams(u.hash.slice(1)).get('cartao');return validToken(t)?t:'';}catch{return '';}
 }
+// O telefone serve somente para recuperar um cartão já autorizado pelo link individual.
+const MEMBER_STORAGE_KEY='pedro-fidelidade-member-v1';
+function readRememberedCard(storage){
+ try{const s=storage??localStorage,v=JSON.parse(s.getItem(MEMBER_STORAGE_KEY)||'null');return v&&typeof v.phoneHash==='string'&&/^[a-f0-9]{64}$/.test(v.phoneHash)&&validToken(v.token)?v:null;}catch{return null;}
+}
+async function memberPhoneHash(phone){const bytes=new TextEncoder().encode(normalizePhone(phone));const hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');}
+async function findRememberedCard(phone,storage){const saved=readRememberedCard(storage);return saved&&saved.phoneHash===await memberPhoneHash(phone)?saved.token:'';}
+async function saveRememberedCard(phone,cardToken,last,storage){
+ const normalized=normalizePhone(phone);if(!validToken(cardToken)||!/^\d{4}$/.test(last||'')||normalized.slice(-4)!==last)throw Error('Confira o número de WhatsApp cadastrado neste cartão.');
+ const data={phoneHash:await memberPhoneHash(normalized),token:cardToken};try{const s=storage??localStorage;s.setItem(MEMBER_STORAGE_KEY,JSON.stringify(data));}catch{throw Error('O navegador não permite salvar o cartão neste aparelho. Continue usando seu link individual.');}return true;
+}
+function forgetRememberedCard(storage){try{(storage??localStorage).removeItem(MEMBER_STORAGE_KEY);return true;}catch{return false;}}
 function setupPublicHome(){
  const home=$('home');if($('storefront'))return;
  home.classList.add('storefront-home');
@@ -378,12 +390,14 @@ function setupPublicHome(){
   const wrap=document.createElement('div');wrap.id='storefront';wrap.innerHTML=`
  <section class="panel storefront-panel price-panel" id="publicServicesSection" hidden><div class="price-panel-heading"><h2 id="publicServicesTitle">Serviços e preços</h2><button id="closePublicPrices" class="secondary price-close" type="button" aria-label="Fechar tabela de preços">Fechar ×</button></div><div id="publicServices" class="service-menu" aria-live="polite"></div></section>
  <section class="panel storefront-panel" id="publicPlansSection" hidden><h2 id="publicPlansTitle">Planos mensais</h2><div id="publicPlans" class="storefront-grid"></div><p id="publicPlansInfo" class="muted"></p></section>
- <section class="panel storefront-panel member-panel" id="memberAccess"><div class="eyebrow">CLUBE EXCLUSIVO</div><h2>Seu cartão de fidelidade</h2><p>Os carimbos, recompensas e histórico são exclusivos dos membros cadastrados. Acesse com seu link individual recebido pelo WhatsApp.</p><details id="memberDetails"><summary>Já sou membro — acessar meu cartão</summary><form id="publicCardForm"><label>Link do seu cartão<input id="publicCardLink" placeholder="Cole aqui o seu link individual" autocomplete="off" required></label><button class="primary" type="submit">Acessar meu cartão</button></form></details></section>`;
+ <section class="panel storefront-panel member-panel" id="memberAccess"><div class="eyebrow">CLUBE EXCLUSIVO</div><h2>Seu cartão de fidelidade</h2><p>Consulte seus carimbos e recompensas pelo seu número de WhatsApp.</p><details id="memberDetails"><summary>Já sou membro — acessar meu cartão</summary><form id="publicCardForm"><label>Seu WhatsApp com DDD<input id="publicCardPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" maxlength="20" required></label><button class="primary" type="submit">Ver meus carimbos</button></form><p id="publicCardHelp" class="muted">No primeiro acesso, abra o link que recebeu do Pedro e salve seu cartão neste aparelho.</p><a id="requestCardLink" class="secondary storefront-link" target="_blank" rel="noopener noreferrer" hidden>Solicitar meu cartão pelo WhatsApp</a><button type="button" id="forgetMemberCard" class="secondary" hidden>Esquecer cartão neste aparelho</button><p id="memberStatus" role="status" aria-live="polite" class="muted"></p></details></section>`;
  home.append(wrap);setupPublicAgenda();
  $('heroMember').onclick=()=>{$('memberDetails').open=true;$('memberAccess').scrollIntoView({behavior:'smooth',block:'start'});};
  $('heroPrices').onclick=()=>setPublicPrices($('publicServicesSection').hidden,true);
  $('closePublicPrices').onclick=()=>setPublicPrices(false,true);
- $('publicCardForm').onsubmit=e=>{e.preventDefault();const t=cardTokenFromText($('publicCardLink').value);if(!t){notice('Cole o link individual do Clube Fidelidade que recebeu do Pedro.');return;}const u=new URL(location.href);u.search='';u.hash='cartao='+t;if(location.pathname!=='/')u.pathname='/';if(u.pathname===location.pathname&&u.search===location.search){location.hash=u.hash;location.reload();}else location.assign(u.href);};
+ $('publicCardForm').onsubmit=async e=>{e.preventDefault();const status=$('memberStatus'),request=$('requestCardLink');request.hidden=true;request.removeAttribute('href');try{const phone=normalizePhone($('publicCardPhone').value);const remembered=await findRememberedCard(phone);if(remembered){const dest=new URL(linkFor(remembered));if(dest.pathname===location.pathname&&dest.search===location.search){location.hash=dest.hash;location.reload();}else location.assign(dest.href);return;}status.textContent='Cartão ainda não salvo neste aparelho. Solicite seu link individual ao Pedro ou abra o link que já recebeu.';const href=configReady&&publicPrefs(config.aparencia).showContact?contactHref('Olá, Pedro! Gostaria de acessar meu cartão fidelidade. Meu WhatsApp cadastrado é '+displayBusinessPhone(phone)+'. Pode me enviar o link individual?'):'';if(href){request.href=href;request.hidden=false;}}catch(err){status.textContent=err.message||'Não foi possível consultar o cartão neste aparelho.';}};
+ $('publicCardPhone').oninput=()=>{$('requestCardLink').hidden=true;$('requestCardLink').removeAttribute('href');$('memberStatus').textContent='';};
+ $('forgetMemberCard').hidden=!readRememberedCard();$('forgetMemberCard').onclick=()=>{if(forgetRememberedCard()){$('forgetMemberCard').hidden=true;$('memberStatus').textContent='Cartão removido deste aparelho.';}else $('memberStatus').textContent='Não foi possível limpar o cartão neste navegador.';};
  renderStorefront();
 }
 function setPublicPrices(open,move=false){
@@ -655,11 +669,22 @@ function renderQR(root,link){
 function loadExtraClient(c){
  $('editBirthday').value=displayBirthday(c.aniversario);$('editCustomerGroup').value=customerGroup(c)==='sem'?'':customerGroup(c);$('service').value=customerGroup(c)==='ambos'?'Corte + barba':customerGroup(c)==='barba'?'Barba':'Corte';$('editConsent').checked=c.consentimentoWhatsApp===true;closeClientQR();$('redeemedTotal').textContent='Prêmios resgatados: carregando...';
 }
+function setupRememberMember(card,last){
+ if(!last||!validToken(token))return;
+ let box=$('rememberMember');if(box)return;
+ box=document.createElement('details');box.id='rememberMember';box.className='remember-member';
+ box.innerHTML='<summary>Salvar meu cartão neste celular</summary><p class="muted">Depois, acesse pelo seu número de WhatsApp na página inicial. Não salve em aparelhos compartilhados.</p><form id="rememberMemberForm"><label>Confirme seu WhatsApp com DDD<input id="rememberMemberPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" maxlength="20" required></label><button type="submit" class="primary">Salvar cartão neste aparelho</button></form><p id="rememberMemberStatus" class="muted" role="status" aria-live="polite"></p><button type="button" id="forgetSavedMember" class="secondary" hidden>Esquecer cartão neste aparelho</button>';
+ card.querySelector('.card').append(box);
+ const status=$('rememberMemberStatus'),forget=$('forgetSavedMember');const saved=readRememberedCard();if(saved?.token===token){status.textContent='Seu cartão já está salvo neste aparelho.';forget.hidden=false;}
+ $('rememberMemberForm').onsubmit=async e=>{e.preventDefault();try{await saveRememberedCard($('rememberMemberPhone').value,token,activeCard?.telefoneFinal||'');status.textContent='Cartão salvo! Na página inicial, digite seu WhatsApp para ver os carimbos.';$('rememberMemberPhone').value='';forget.hidden=false;}catch(err){status.textContent=err.message||'Não foi possível salvar o cartão.';}};
+ forget.onclick=()=>{if(forgetRememberedCard()){status.textContent='Cartão esquecido neste aparelho.';forget.hidden=true;}else status.textContent='Não foi possível limpar o cartão.';};
+}
 function paintPublicIdentity(c){
  const card=$('card');let div=$('publicIdentity');
  if(!div){div=document.createElement('div');div.id='publicIdentity';div.className='muted';card.querySelector('.card h1').after(div);}
  const name=typeof c.nomeExibicao==='string'?c.nomeExibicao:'',last=/^\d{4}$/.test(c.telefoneFinal||'')?c.telefoneFinal:'';
  div.textContent=(name?'Olá, '+name+'!':'')+(last?' · WhatsApp final '+last:'');div.hidden=!div.textContent;
+ setupRememberMember(card,last);
  let controls=$('publicConsentActions');
  if(!controls){controls=document.createElement('div');controls.id='publicConsentActions';controls.className='actions';card.querySelector('.card').append(controls);}
  controls.hidden=!publicCatalog.whatsapp;controls.replaceChildren();if(publicCatalog.whatsapp){const contact=document.createElement('a');contact.className='primary storefront-link whatsapp-green';contact.style.gridColumn='1 / -1';contact.textContent='WhatsApp do Pedro: '+displayBusinessPhone(publicCatalog.whatsapp);contact.href=contactHref('Olá, Pedro! Gostaria de falar com você.');contact.target='_blank';contact.rel='noopener noreferrer';controls.append(contact);}

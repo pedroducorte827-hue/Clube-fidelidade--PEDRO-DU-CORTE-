@@ -101,3 +101,6 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 
 /* QR individual em destaque junto às opções de compartilhamento. */
 .client-qr-button{grid-column:1/-1;min-height:50px;color:var(--custom-accent,#e9c985);border-color:#967741}.client-qr-panel{border:1px solid #6a5838;border-radius:16px;background:#20201d;padding:18px;margin:0 0 22px}.client-qr-panel h3{margin:0;font-size:18px}.client-qr-panel .heading button{min-height:38px;padding:7px 12px;font-size:13px}.client-qr-panel #qrClientName{color:#f5e8cb;font-weight:750;margin:12px 0 4px}.client-qr-panel .muted{margin:8px 0}.client-qr-panel #qrAdminImage canvas{max-width:290px!important;image-rendering:pixelated}.client-qr-panel #qrAdminImage a{min-height:48px}
+
+/* Acesso ao cartão por telefone somente no aparelho autorizado pelo link. */
+#memberDetails form{margin-top:12px}#memberDetails #forgetMemberCard,#rememberMember #forgetSavedMember{width:100%;margin-top:8px;min-height:42px;font-size:13px}#memberStatus,#rememberMemberStatus{margin:10px 0 0}#memberStatus:empty,#rememberMemberStatus:empty{display:none}.remember-member{order:19;border:1px solid #665330;border-radius:13px;padding:15px;background:#211e18;margin:12px 0}.remember-member summary{cursor:pointer;font-weight:750;color:#ebd3a1}.remember-member p{margin:8px 0}.remember-member form{margin-top:8px}
