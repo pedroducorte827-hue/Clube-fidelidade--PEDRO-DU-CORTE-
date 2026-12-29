@@ -61,3 +61,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .brandmark{background:#101010;border-color:#8a6c39;box-shadow:none;overflow:hidden}.brandmark img{object-fit:contain;border-radius:inherit;display:block}.brand-lockup{display:block;max-width:100%;width:230px;height:auto;aspect-ratio:720/501;object-fit:contain;margin:0 auto 20px;border-radius:10px;background:#101010}.card .brand-lockup{width:196px;margin-bottom:18px}@media(max-width:540px){.brand-lockup{width:205px;margin-bottom:16px}.card .brand-lockup{width:180px}}
 
 #operationalAlerts{margin-top:16px;padding:18px}.operational-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.operational-grid button,.operational-grid>div{background:#191b1e;border:1px solid #35373b;border-radius:12px;padding:12px 8px;text-align:left;min-width:0;overflow-wrap:anywhere}.operational-grid strong{display:block;font-size:clamp(16px,3.5vw,24px);line-height:1.2;margin-bottom:6px}.operational-grid span,.operational-grid small{font-size:12px;line-height:1.4;color:#d0d2d6}.operational-box{border-top:1px solid #35373b;margin-top:18px;padding-top:16px}.operational-box h3{margin:0 0 12px}.operational-box p{font-size:13px}.operational-box button{width:100%}@media(max-width:350px){.operational-grid{grid-template-columns:1fr}.operational-grid button{display:flex;gap:12px;align-items:center}.operational-grid strong{margin:0}}
+
+/* Destaques editáveis; cores semânticas de sucesso e alerta são mantidas. */
+body[data-accent=vermelho]{--custom-accent:#f6a29b;--custom-on-accent:#250b09}
+body[data-accent=verde]{--custom-accent:#a6e5bb;--custom-on-accent:#092316}
+body[data-accent=branco]{--custom-accent:#f2f2ef;--custom-on-accent:#161616}
+body[data-accent]:not([data-accent=ouro]) .primary,body[data-accent]:not([data-accent=ouro]) .stamp.filled{background:var(--custom-accent)!important;color:var(--custom-on-accent)!important}
+body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-accent=ouro]) .progress>strong,body[data-accent]:not([data-accent=ouro]) .reward>strong{color:var(--custom-accent)!important}

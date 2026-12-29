@@ -1,3 +1,4 @@
+import {MESSAGE_DEFAULTS,MESSAGE_LABELS,MESSAGE_VARS,messagePrefs,renderTemplate,publicPrefs} from './customize.mjs';
 import {todayBR,validDay,parseMoneyBR,formatMoney,validatePlan,makeCycle,planStatus,consumePlan,publicPlan,formatDay,lastValidDay} from './monthly.mjs';
 import {normalizePhone,nextState,cardToken,validToken,whatsAppURL,assertDeletionOwner,deleteClientData,DEFAULT_CONFIG,validateConfig,cycle,rewardGroups,configurableState,customWhatsApp} from './logic.mjs';
 const $=id=>document.getElementById(id);
@@ -7,6 +8,7 @@ const show=id=>{for(const n of ['loading','home','card','login','admin'])$(n).hi
 const adminMode=location.pathname==='/admin/'||location.pathname==='/admin'||new URLSearchParams(location.search).get('admin')==='1';
 const token=new URLSearchParams(location.hash.slice(1)).get('cartao');
 let config={...DEFAULT_CONFIG},activeCard=null,logoDraft='',configReady=false;
+let reminderPrefs=messagePrefs(),messageReady=false,stopMessagePrefs=null,messagePrefsDirty=false;
 let plans=[],planReady=false,stopPlans=null,editingPlan=null;
 const adminEmail='pedroducorte827@gmail.com';
 let clientsReady=false;let busy=false, clients=[], selectedId=null, stopClients=null,stopHistory=null;
@@ -22,11 +24,11 @@ function renderClients(){const q=$('search').value.trim().toLowerCase();const ro
 function renderDetail(){const c=clients.find(c=>c.id===selectedId);if(!c){$('details').hidden=true;return;}$('details').hidden=false;$('detailName').textContent=c.nome;$('detailPhone').textContent=c.telefone+(c.ultimoAtendimento?.toMillis?' · Último atendimento: '+dateFormat.format(c.ultimoAtendimento.toMillis()):'');$('detailCount').textContent=c.carimbos;$('detailRewards').textContent=c.recompensas;const cy=clientCycle(c,config);$('detailGoal').textContent=cy.meta;renderStamps('detailStamps',c.carimbos,cy.meta);$('detailRewardNames').textContent=rewardNames(c);$('redeem').textContent=c.recompensas?'Resgatar: '+rewardGroups(c)[0].nome:'Resgatar recompensa';$('deleteClient').textContent=c.excluindo?'Concluir exclusão':'Excluir cliente';$('deletePending').hidden=!c.excluindo;renderClientPlan(c);renderClientExtras(c);updateButtons();}
 let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
 function openClient(id){selectedId=id;renderDetail();const c=clients.find(c=>c.id===id);if(c){$('editName').value=c.nome;$('editPhone').value=c.telefone;$('planStart').value=todayBR();$('planPaid').checked=false;$('assignPlanBox').open=false;refreshPlanOptions(c.plano?.planoId);loadExtraClient(c);}stopHistory?.();$('history').replaceChildren();empty($('history'),'Carregando histórico…');stopHistory=onSnapshot(query(collection(db,'fidelidade_clientes',id,'historico'),orderBy('data','desc')),s=>{const rows=s.docs.map(d=>d.data());renderHistory('history',rows);if($('redeemedTotal'))$('redeemedTotal').textContent='Prêmios resgatados: '+rows.filter(r=>r.tipo==='resgate').length;},e=>notice(errorMessage(e)));$('details').scrollIntoView({behavior:'smooth',block:'start'});}
-function resetAdmin(){clientsReady=false;stopPremiumDashboard();proReset();catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
+function resetAdmin(){resetMessagePrefs();clientsReady=false;stopPremiumDashboard();proReset();catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();}
 function rewardNames(c){return rewardGroups(c).map(p=>p.quantidade+' × '+p.nome).join(' · ');}
 function paintCard(){if(!activeCard)return;const c=activeCard;const cy=clientCycle(c,config);show('card');$('cardCount').textContent=c.carimbos;$('cardGoal').textContent=cy.meta;$('rewardCount').textContent=c.recompensas;renderStamps('stamps',c.carimbos,cy.meta);$('cardMessage').textContent=c.recompensas?'Você tem recompensa disponível!':'Faltam '+(cy.meta-c.carimbos)+' carimbos para ganhar: '+cy.premioCiclo;$('cardRewardNames').textContent=rewardNames(c);if($('cardNextPrize'))$('cardNextPrize').textContent=cy.premioCiclo;renderHistory('cardHistory',c.historico||[]);renderCustomerPlan(c.plano);paintPublicIdentity(c);setupPremiumCustomer();}
-function paintConfig(){document.title='Clube Fidelidade | '+config.nome;$('brandName').textContent=config.nome.toUpperCase();$('footerName').textContent=config.nome;const mark=$('brandmark');mark.replaceChildren();const image=document.createElement('img');image.src=config.logo||'/brand-icon-192.png';image.alt='';mark.append(image);for(const logo of document.querySelectorAll('.brand-lockup')){logo.src=config.logo||'/brand-logo.webp';logo.alt=config.nome+' — Clube Fidelidade';}$('welcomeRule').textContent=publicRuleText(config);renderStamps('sample',0,config.meta);if(activeCard)paintCard();if(adminMode&&clients.length)renderClients();}
-function loadSettings(){ $('cfgName').value=config.nome;$('cfgGoal').value=config.meta;$('cfgReward').value=config.premio;$('cfgMessage').value=config.mensagem;logoDraft=config.logo;$('cfgLogo').value='';if($('cfgBusinessPhone'))$('cfgBusinessPhone').value=publicCatalog.whatsapp;fillRuleSettings(); }
+function paintConfig(){applyPublicPrefs();document.title='Clube Fidelidade | '+config.nome;$('brandName').textContent=config.nome.toUpperCase();$('footerName').textContent=config.nome;const mark=$('brandmark');mark.replaceChildren();const image=document.createElement('img');image.src=config.logo||'/brand-icon-192.png';image.alt='';mark.append(image);for(const logo of document.querySelectorAll('.brand-lockup')){logo.src=config.logo||'/brand-logo.webp';logo.alt=config.nome+' — Clube Fidelidade';}$('welcomeRule').textContent=publicRuleText(config);renderStamps('sample',0,config.meta);if(activeCard)paintCard();if(adminMode&&clients.length)renderClients();}
+function loadSettings(){ $('cfgName').value=config.nome;$('cfgGoal').value=config.meta;$('cfgReward').value=config.premio;$('cfgMessage').value=config.mensagem;logoDraft=config.logo;$('cfgLogo').value='';if($('cfgBusinessPhone'))$('cfgBusinessPhone').value=publicCatalog.whatsapp;fillRuleSettings();fillPublicPrefs();if(!messagePrefsDirty)fillMessagePrefs(); }
 async function init(){
  if(!adminMode&&!token){setupPublicHome();renderStamps('sample',0);show('home');}
  const version='13.5.1';const base='https://www.gstatic.com/firebasejs/'+version+'/firebase-';
@@ -42,15 +44,15 @@ async function init(){
   onSnapshot(doc(db,'fidelidade_cartoes',token),s=>{if(!s.exists()){activeCard=null;setupPublicHome();show('home');renderStamps('sample',0);notice('Cartão não encontrado. Confira o link.');return;}activeCard=s.data();paintCard();},e=>{setupPublicHome();show('home');notice(errorMessage(e))});return;
  }
  $('mode').textContent='Administração';auth=authSDK.getAuth(app);
- authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');startPremiumDashboard();loadPlans();loadManagement();loadAgendaAdmin();proLoad();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));clientsReady=true;renderClients();syncCategoryCustomers();},e=>{clientsReady=false;renderOperationalAlerts();notice(errorMessage(e))});});
+ authSDK.onAuthStateChanged(auth,async user=>{resetAdmin();if(!user){show('login');return;}if(user.email!==adminEmail||!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com')){await signOut(auth);notice('Esta conta não tem acesso administrativo.');return;}show('admin');loadMessagePrefs();startPremiumDashboard();loadPlans();loadManagement();loadAgendaAdmin();proLoad();stopClients=onSnapshot(collection(db,'fidelidade_clientes'),s=>{clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));clientsReady=true;renderClients();syncCategoryCustomers();},e=>{clientsReady=false;renderOperationalAlerts();notice(errorMessage(e))});});
  authSDK.getRedirectResult(auth).catch(e=>notice(errorMessage(e)));
  $('signIn').onclick=async()=>{clearNotice();$('signIn').disabled=true;try{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});try{await signInWithPopup(auth,provider)}catch(e){if(e.code==='auth/popup-blocked')await signInWithRedirect(auth,provider);else throw e}}catch(e){notice(errorMessage(e))}finally{$('signIn').disabled=false}};
  $('logout').onclick=()=>action(async()=>{await signOut(auth);notice('Sessão encerrada.')});
- setupManagement();setupAgendaAdmin();setupBusinessContact();setupLoyaltyExtras();setupCustomerGroups();setupRuleSettings();bindMonthly();proSetup();setupPremiumAdmin();
+ setupManagement();setupAgendaAdmin();setupBusinessContact();setupLoyaltyExtras();setupCustomerGroups();setupRuleSettings();setupEditableSettings();bindMonthly();proSetup();setupPremiumAdmin();
  $('toggleSettings').onclick=()=>{const box=$('settings');box.hidden=!box.hidden;if(!box.hidden){closeManagement();$('plansPanel').hidden=true;loadSettings();box.scrollIntoView({behavior:'smooth'});}};
  $('cfgLogo').onchange=async()=>{const file=$('cfgLogo').files[0];if(!file)return;if(file.size>150*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){notice('Escolha uma imagem PNG, JPEG ou WebP de até 150 KB.');$('cfgLogo').value='';return;}try{logoDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});notice('Logomarca selecionada. Salve as configurações.')}catch{notice('Não foi possível ler a imagem.')}};
  $('removeLogo').onclick=()=>{logoDraft='';$('cfgLogo').value='';notice('A logomarca oficial Pedro Du Corte será restaurada ao salvar.');};
- $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});const phone=$('cfgBusinessPhone').value.trim();await setDoc(configRef,{...draft,...readRuleSettings(draft),whatsappComercial:phone?normalizePhone(phone):'',whatsappComercialV2:true,logoIdentidadeV3:true},{merge:true});notice('Configurações salvas.');})};
+ $('configForm').onsubmit=e=>{e.preventDefault();action(async()=>{if(!configReady)throw Error('Aguarde o carregamento das configurações.');const draft=validateConfig({nome:$('cfgName').value,meta:$('cfgGoal').value,premio:$('cfgReward').value,mensagem:$('cfgMessage').value,logo:logoDraft});const phone=$('cfgBusinessPhone').value.trim();await setDoc(configRef,{...draft,...readRuleSettings(draft),aparencia:readPublicPrefs(),whatsappComercial:phone?normalizePhone(phone):'',whatsappComercialV2:true,logoIdentidadeV3:true},{merge:true});notice('Configurações salvas.');})};
  const phoneRef=phone=>doc(db,'fidelidade_telefones',phone);
  const legacyRef=phone=>doc(db,'fidelidade_clientes',phone);
  $('register').onsubmit=e=>{e.preventDefault();action(async()=>{const nome=$('name').value.trim();if(nome.length<2)throw Error('Informe o nome do cliente.');const telefone=normalizePhone($('phone').value);const token=cardToken();const id=cardToken();const ref=doc(db,'fidelidade_clientes',id),cardRef=doc(db,'fidelidade_cartoes',token);const aniversario=parseBirthday($('newBirthday').value),consent=consentFields($('newConsent').checked),categoriaCliente=checkedCustomerGroup($('newCustomerGroup').value);const rule=categoryRule(categoriaCliente,config);const state={carimbos:0,recompensas:0,total:0,meta:rule.meta,metaCategoria:rule.meta,premioCiclo:rule.premio,premioCategoria:rule.premio,premios:[]};await runTransaction(db,async tx=>{const exists=await tx.get(ref);const cardExists=await tx.get(cardRef);const phone=await tx.get(phoneRef(telefone));const legacy=await tx.get(legacyRef(telefone));if(phone.exists()||(legacy.exists()&&legacy.data().telefone===telefone))throw Error('Já existe um cliente com esse telefone.');if(exists.exists()||cardExists.exists())throw Error('Tente cadastrar novamente.');tx.set(phoneRef(telefone),{cliente:id});tx.set(ref,{nome,telefone,token,...state,aniversario,categoriaCliente,...consent,criadoEm:serverTimestamp()});tx.set(cardRef,{...state,...publicIdentity(nome,telefone),historico:[]});});$('register').reset();notice('Cliente cadastrado com sucesso. Abra o cadastro para compartilhar o link.');})};
@@ -219,12 +221,12 @@ function financeTotals(rows,day=null){
  for(const r of rows){if(r.estornado||(day&&r.dia!==day)||!Number.isSafeInteger(r.valor)||r.valor<0)continue;if(r.tipo==='receita')entrada+=r.valor;else if(r.tipo==='despesa')saida+=r.valor;}
  return {entrada,saida,saldo:entrada-saida};
 }
-function dueGroup(p,day=todayBR()){
+function dueGroup(p,day=todayBR(),lead=7){
  if(!p||p.cancelado||!validDay(p.fim))return '';
  if(day>=p.fim)return 'vencido';
  if(!p.pago)return 'pendente';
  const days=(Date.parse(p.fim+'T00:00:00Z')-Date.parse(day+'T00:00:00Z'))/86400000;
- return days<=7?'proximo':'';
+ return days<=lead?'proximo':'';
 }
 function planReceipt(p,day=todayBR()){
  return {tipo:'receita',descricao:'Mensalidade · '+p.nome,valor:p.preco,dia:day,meio:'Não informado',origem:'plano',estornado:false};
@@ -338,7 +340,7 @@ function renderFinance(){
 function proReverseFinance(r){const msg=r.origem==='atendimento'?'Estornar somente o valor financeiro? Carimbos, plano e histórico do atendimento não serão alterados.':r.origem==='produto'?'Estornar a venda e devolver a quantidade ao estoque?':'Estornar este lançamento? Ele ficará no histórico, fora do saldo.';if(!confirm(msg))return;action(async()=>{await runTransaction(db,async tx=>{const ref=doc(db,'fidelidade_financeiro',r.id),snap=await tx.get(ref);if(!snap.exists())throw Error('Lançamento não encontrado.');const old=snap.data();if(old.estornado||old.origem!==r.origem||!['manual','produto','fixa','atendimento'].includes(old.origem))throw Error('Lançamento indisponível.');if(old.origem==='produto'){const ps=await tx.get(proRef()),d=ps.exists()?ps.data():{},p=proList('produtos',d).find(x=>x.id===old.produtoId);if(!p||!Number.isSafeInteger(old.quantidade)||old.quantidade<1||p.qtd+old.quantidade>100000)throw Error('Confira o produto e estoque antes de estornar.');tx.set(proRef(),{produtos:proList('produtos',d).map(x=>x.id===p.id?{...x,qtd:x.qtd+old.quantidade}:x)},{merge:true});}tx.update(ref,{estornado:true,estornadoEm:serverTimestamp()});});notice('Lançamento estornado.');});}
 function renderDue(){
  const root=$('dueList');if(!root)return;root.replaceChildren();
- const rows=clients.filter(c=>!c.excluindo).map(c=>({c,g:dueGroup(c.plano)})).filter(x=>x.g);
+ const rows=clients.filter(c=>!c.excluindo).map(c=>({c,g:dueGroup(c.plano,todayBR(),reminderPrefs.diasPlano)})).filter(x=>x.g);
  for(const [g,id] of [['vencido','dueExpired'],['pendente','duePending'],['proximo','dueSoon']])$(id).textContent=rows.filter(x=>x.g===g).length;
  if(!rows.length)return empty(root,'Nenhum plano vencido, pendente ou próximo do vencimento.');
  for(const {c,g} of rows.sort((a,b)=>a.c.plano.fim.localeCompare(b.c.plano.fim))){const p=c.plano,row=document.createElement('div');row.className='plan-item';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=c.nome;const desc=document.createElement('small');desc.textContent=({vencido:'Vencido',pendente:'Pagamento pendente',proximo:'Vence em breve'})[g]+' · '+p.nome+' · renovação em '+formatDay(p.fim);info.append(title,desc);row.append(info,actionButton('Abrir',()=>{closeManagement();openClient(c.id)}));root.append(row);}
@@ -389,16 +391,16 @@ function setupPublicHome(){
  const hero=document.createElement('div');hero.className='storefront-hero';while(home.firstChild)hero.append(home.firstChild);home.append(hero);
  const oldHint=hero.querySelector('p:last-child');if(oldHint)oldHint.textContent='Acumule carimbos a cada atendimento válido e acompanhe seus benefícios no cartão digital.';
  const wrap=document.createElement('div');wrap.id='storefront';wrap.innerHTML=`
- <section class="panel storefront-panel"><h2>Serviços e preços</h2><div id="publicServices" class="storefront-grid"></div></section>
- <section class="panel storefront-panel"><h2>Planos mensais</h2><div id="publicPlans" class="storefront-grid"></div><p id="publicPlansInfo" class="muted"></p></section>
- <section class="panel storefront-panel"><h2>Faça parte do clube</h2><p>Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.</p><a id="publicContact" class="primary storefront-link" target="_blank" rel="noopener noreferrer" hidden>Falar pelo WhatsApp</a><p id="publicContactInfo" class="muted"></p></section>
+ <section class="panel storefront-panel" id="publicServicesSection"><h2 id="publicServicesTitle">Serviços e preços</h2><div id="publicServices" class="storefront-grid"></div></section>
+ <section class="panel storefront-panel" id="publicPlansSection"><h2 id="publicPlansTitle">Planos mensais</h2><div id="publicPlans" class="storefront-grid"></div><p id="publicPlansInfo" class="muted"></p></section>
+ <section class="panel storefront-panel" id="publicContactSection"><h2 id="publicContactTitle">Faça parte do clube</h2><p id="publicContactIntro">Fale com o Pedro para conhecer os planos, solicitar seu cartão ou tirar dúvidas.</p><a id="publicContact" class="primary storefront-link" target="_blank" rel="noopener noreferrer" hidden>Falar pelo WhatsApp</a><p id="publicContactInfo" class="muted"></p></section>
  <section class="panel storefront-panel"><h2>Já sou cliente</h2><p>Abra o seu cartão individual com o link que recebeu pelo WhatsApp.</p><form id="publicCardForm"><label>Link do seu cartão<input id="publicCardLink" placeholder="Cole aqui o seu link individual" autocomplete="off" required></label><button class="primary" type="submit">Acessar meu cartão</button></form></section>`;
  home.append(wrap);setupPublicAgenda();
  $('publicCardForm').onsubmit=e=>{e.preventDefault();const t=cardTokenFromText($('publicCardLink').value);if(!t){notice('Cole o link individual do Clube Fidelidade que recebeu do Pedro.');return;}const u=new URL(location.href);u.search='';u.hash='cartao='+t;if(location.pathname!=='/')u.pathname='/';if(u.pathname===location.pathname&&u.search===location.search){location.hash=u.hash;location.reload();}else location.assign(u.href);};
  renderStorefront();
 }
 function renderStorefront(){
- renderPublicAgenda();if(!$('storefront'))return;
+ renderPublicAgenda();applyPublicPrefs();if(!$('storefront'))return;
  const servicesRoot=$('publicServices'),plansRoot=$('publicPlans');servicesRoot.replaceChildren();plansRoot.replaceChildren();
  const safeServices=publicCatalog.servicos??publicServices(BASE_SERVICES);
  for(const s of safeServices){const row=document.createElement('div');row.className='storefront-item';const name=document.createElement('strong');name.textContent=s.nome;const price=document.createElement('strong');price.textContent=formatMoney(s.preco);row.append(name,price);servicesRoot.append(row);}
@@ -583,32 +585,35 @@ function daysWithoutVisit(c,day=todayBR()){
  return Math.max(0,Math.floor((Date.parse(day+'T00:00:00Z')-Date.parse(todayBR(new Date(ms))+'T00:00:00Z'))/86400000));
 }
 function customerActivity(c,day=todayBR()){
- const n=daysWithoutVisit(c,day);return n===null?'novo':n>=30?'inativo30':n>=15?'inativo15':'ativo';
+ const n=daysWithoutVisit(c,day);return n===null?'novo':n>=reminderPrefs.segundo?'inativo30':n>=reminderPrefs.primeiro?'inativo15':'ativo';
 }
-function renewalReminder(c,day=todayBR()){
+function messageVariables(c,cfg=config,day=todayBR()){
+ const g=customerGroup(c),cy=clientCycle(c,cfg),prize=rewardGroups(c)[0]?.nome||cy.premioCiclo;
+ const phrase=g==='corte'?'Já está na hora de renovar o corte!':g==='barba'?'Já está na hora de dar aquele trato na barba!':g==='ambos'?'Já está na hora de renovar o corte e dar aquele trato na barba!':'Já está na hora de renovar seu visual!';
+ return {nome:c.nome||'cliente',barbearia:cfg.nome,servico:phrase,registro:c.ultimaVisitaCarimbou===false?'Registramos seu atendimento.':'Já registramos seu carimbo no cartão fidelidade.',faltam:Math.max(0,cy.meta-c.carimbos),recompensa:c.recompensas>0?prize:cy.premioCiclo,premioTexto:prize==='Corte grátis'?'Seu próximo corte é por nossa conta.':'Sua recompensa: '+prize+'.',carimbos:c.carimbos,meta:cy.meta,plano:c.plano?.nome||'mensal',vencimento:formatDay(c.plano?.fim),dias:daysWithoutVisit(c,day)??'',link:validToken(c.token)?canonicalCardLink(c.token):''};
+}
+function renewalReminder(c,day=todayBR(),prefs=reminderPrefs,cfg=config){
  const p=c?.plano;if(!p||c.excluindo||c.consentimentoWhatsApp!==true||p.cancelado||!validDay(p.fim))return null;
- const group=dueGroup(p,day);if(!group)return null;
- const name=c.nome||'cliente',plan=p.nome||'mensal',key=String(p.cicloId||p.fim)+'-'+group;
- let message;
- if(group==='vencido')message='Olá, '+name+'! Seu plano '+plan+' terminou. Quer renovar e continuar aproveitando seus atendimentos? Fale comigo para combinar a renovação.';
- else if(group==='pendente')message='Olá, '+name+'! A mensalidade do plano '+plan+' está pendente no nosso sistema. Se já pagou, pode me avisar para eu conferir? Obrigado!';
- else message='Olá, '+name+'! Seu plano '+plan+' vence em '+formatDay(p.fim)+'. Quer combinar a renovação para continuar aproveitando seus benefícios?';
- return {type:'plano',key,message};
+ const group=dueGroup(p,day,prefs.diasPlano);if(!group)return null;
+ const key=String(p.cicloId||p.fim)+'-'+group,type=({vencido:'planoVencido',pendente:'planoPendente',proximo:'planoProximo'})[group];
+ if(!prefs.enabled[type])return null;
+ return {type:'plano',key,message:renderTemplate(prefs.templates[type],messageVariables(c,cfg,day))};
 }
 function reminderItems(c,day=todayBR(),cfg=config){
  if(c.excluindo||c.consentimentoWhatsApp!==true)return [];
- const items=[],visit=stampDate(c.ultimoAtendimento),days=daysWithoutVisit(c,day),name=c.nome||'cliente';
+ const items=[],visit=stampDate(c.ultimoAtendimento),days=daysWithoutVisit(c,day),vars=messageVariables(c,cfg,day),prefs=reminderPrefs;
  const add=(type,key,message)=>{if(c.lembretes?.[type]!==key)items.push({type,key,message});};
+ const msg=(type,key)=>{if(prefs.enabled[type])add(type,key,renderTemplate(prefs.templates[type],type==='perto'?{...vars,recompensa:clientCycle(c,cfg).premioCiclo}:vars));};
  if(visit&&days!==null){
-  if(days<=1)add('obrigado',String(visit),'Olá, '+name+'! Obrigado por escolher nossa barbearia. Seu visual merece sempre o melhor! '+(c.ultimaVisitaCarimbou===false?'Registramos seu atendimento.':'Já registramos seu carimbo no cartão fidelidade.')+' Esperamos você novamente!');
-  if(days>=30)add('retorno30',String(visit),returnMessage(c));
-  else if(days>=15)add('retorno15',String(visit),returnMessage(c));
+  if(days<=1)msg('obrigado',String(visit));
+  if(days>=prefs.segundo)msg('retorno30',String(visit));
+  else if(days>=prefs.primeiro)msg('retorno15',String(visit));
  }
- const renewal=renewalReminder(c,day);if(renewal)add(renewal.type,renewal.key,renewal.message);
- if(c.aniversario===day.slice(5))add('aniversario',day,'Parabéns, '+name+'! 🎉 Desejamos um feliz aniversário e um ano de muitas conquistas. Conte sempre com o '+cfg.nome+'!');
+ const renewal=renewalReminder(c,day,prefs,cfg);if(renewal)add(renewal.type,renewal.key,renewal.message);
+ if(c.aniversario===day.slice(5))msg('aniversario',day);
  const remaining=clientCycle(c,cfg).meta-c.carimbos;
- if(c.carimbos>0&&remaining>0&&remaining<=2)add('perto',String(c.total)+'-'+c.carimbos,'Olá, '+name+'! 💈 Faltam apenas '+remaining+' carimbo(s) para ganhar '+clientCycle(c,cfg).premioCiclo+'. Venha completar seu cartão!');
- if(c.recompensas>0){const key=String(stampDate(c.ultimaRecompensaEm)||'saldo-'+c.recompensas);const prize=rewardGroups(c)[0]?.nome||cfg.premio;add('premio',key,'Parabéns, '+name+'! 🎉 Você completou seu cartão fidelidade! '+(prize==='Corte grátis'?'Seu próximo corte é por nossa conta.':'Sua recompensa: '+prize+'.')+' Venha resgatar seu prêmio!');}
+ if(c.carimbos>0&&remaining>0&&remaining<=prefs.faltam)msg('perto',String(c.total)+'-'+c.carimbos);
+ if(c.recompensas>0)msg('premio',String(stampDate(c.ultimaRecompensaEm)||'saldo-'+c.recompensas));
  return items;
 }
 function makeExtraLabel(id,text,type='text',placeholder=''){
@@ -631,7 +636,7 @@ function setupLoyaltyExtras(){
  $('showQR').onclick=()=>{const c=clients.find(x=>x.id===selectedId);if(!c||!validToken(c.token))return;const box=$('qrAdmin');box.hidden=!box.hidden;if(!box.hidden)renderQR(box,canonicalCardLink(c.token));};
  const wrap=document.createElement('section');wrap.id='loyaltyPanel';wrap.className='panel';wrap.hidden=true;
  wrap.innerHTML=`<div class="heading"><h2>Clientes e lembretes</h2><button type="button" class="secondary" id="loyaltyClose">Fechar</button></div>
- <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small>Ativos (até 14 dias)</small><strong id="activeCount">0</strong></div><div><small>15 a 29 dias sem retorno</small><strong id="inactive15Count">0</strong></div><div><small>30+ dias sem retorno</small><strong id="inactive30Count">0</strong></div><div><small>Sem atendimento</small><strong id="neverCount">0</strong></div></div>
+ <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small id="activeLabel">Ativos (até 14 dias)</small><strong id="activeCount">0</strong></div><div><small id="inactive15Label">15 a 29 dias sem retorno</small><strong id="inactive15Count">0</strong></div><div><small id="inactive30Label">30+ dias sem retorno</small><strong id="inactive30Count">0</strong></div><div><small>Sem atendimento</small><strong id="neverCount">0</strong></div></div>
  <label>Filtrar clientes<select id="activityFilter"><option value="todos">Todos</option><option value="ativo">Ativos</option><option value="inativo15">15 a 29 dias</option><option value="inativo30">30 dias ou mais</option><option value="novo">Sem atendimento</option></select></label><div id="activityList"></div>
  <h3>Mensagens pendentes</h3><p class="muted">O sistema prepara mensagens conforme as datas e os carimbos, somente para clientes que autorizaram. Abra o WhatsApp, envie e depois marque como enviada. Não há disparo automático sem a API oficial.</p>
  <label>Tipo de lembrete<select id="reminderFilter"><option value="todos">Todos</option><option value="obrigado">Agradecimento</option><option value="retorno15">15 dias</option><option value="retorno30">30 dias</option><option value="aniversario">Aniversário</option><option value="perto">Perto do prêmio</option><option value="premio">Prêmio</option><option value="plano">Mensalidade e renovação</option></select></label><div id="reminderList"></div>`;
@@ -663,11 +668,13 @@ function removeStamp(c){
  action(async()=>{const ref=doc(db,'fidelidade_clientes',c.id),eventRef=doc(collection(db,'fidelidade_clientes',c.id,'historico'));await runTransaction(db,async tx=>{const snap=await tx.get(ref);if(!snap.exists()||snap.data().token!==c.token||snap.data().excluindo)throw Error('Reabra o cadastro.');const old=snap.data();if(old.carimbos!==c.carimbos||old.total!==c.total)throw Error('O cartão mudou. Confira antes de retirar.');const cr=doc(db,'fidelidade_cartoes',c.token),cs=await tx.get(cr),cfgSnap=await tx.get(catalogRef());if(!cs.exists())throw Error('Cartão não encontrado.');const cfg=validateExtendedConfig(cfgSnap.exists()?cfgSnap.data():DEFAULT_CONFIG),state=stampCorrection(old,cfg);const event={tipo:'ajuste_carimbo',servico:'Carimbo retirado',data:Date.now()};tx.update(ref,state);tx.update(cr,{...state,historico:[event,...(cs.data().historico||[])].slice(0,30)});tx.set(eventRef,{...event,data:serverTimestamp()});});notice('Carimbo retirado. Recompensas e pagamentos preservados.');});
 }
 function openReminder(c,item){
+ if(!messageReady)return notice('Aguarde carregar as preferências das mensagens.');
  const fresh=clients.find(x=>x.id===c.id),current=fresh&&reminderItems(fresh).find(r=>r.type===item.type&&r.key===item.key);
  if(!current){notice('Este lembrete não está mais disponível ou o cliente não autorizou.');return;}
  window.open('https://wa.me/55'+normalizePhone(fresh.telefone)+'?text='+encodeURIComponent(current.message),'_blank','noopener,noreferrer');
 }
 function markReminder(c,item){
+ if(!messageReady)return notice('Aguarde carregar as preferências das mensagens.');
  if(!confirm('Você enviou a mensagem pelo WhatsApp?'))return;
  action(async()=>{const ref=doc(db,'fidelidade_clientes',c.id);await runTransaction(db,async tx=>{const s=await tx.get(ref);if(!s.exists())throw Error('Cliente não encontrado.');const old=s.data();if(!reminderItems(old).some(r=>r.type===item.type&&r.key===item.key))throw Error('O lembrete mudou ou não foi autorizado.');tx.update(ref,{lembretes:{...(old.lembretes||{}),[item.type]:item.key}});});notice('Lembrete marcado como enviado.');});
 }
@@ -681,7 +688,7 @@ function renderClientExtras(c){
  const root=$('individualReminders');root.replaceChildren();for(const item of reminderItems(c))root.append(reminderRow(c,item));
 }
 function renderRelationships(){
- const root=$('activityList');if(!root)return;
+ const root=$('activityList');if(!root)return;updateReminderLabels();
  const list=clients.filter(c=>!c.excluindo&&groupMatches(c,$('relationshipGroupFilter')?.value));for(const [type,id] of [['ativo','activeCount'],['inativo15','inactive15Count'],['inativo30','inactive30Count'],['novo','neverCount']])$(id).textContent=list.filter(c=>customerActivity(c)===type).length;
  root.replaceChildren();const selected=$('activityFilter').value||'todos';const shown=list.filter(c=>selected==='todos'||customerActivity(c)===selected);if(!shown.length)empty(root,'Nenhum cliente neste grupo.');
  for(const c of shown){const row=document.createElement('div');row.className='plan-item';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=c.nome;const desc=document.createElement('small');const days=daysWithoutVisit(c);desc.textContent=customerGroupName(c)+' · '+(days===null?'Sem atendimento registrado':days+' dia(s) desde o último atendimento')+' · '+(c.consentimentoWhatsApp?'Mensagens autorizadas':'Sem autorização');info.append(title,desc);row.append(info,actionButton('Abrir',()=>{closeManagement();openClient(c.id)}));root.append(row);}
@@ -2180,6 +2187,59 @@ function checkedCustomerGroup(value){if(!Object.hasOwn(CUSTOMER_GROUPS,value))th
 function customerGroup(c){return Object.hasOwn(CUSTOMER_GROUPS,c?.categoriaCliente)?c.categoriaCliente:'sem';}
 function customerGroupName(c){return CUSTOMER_GROUPS[customerGroup(c)]||'Não classificado';}
 function groupMatches(c,filter){return !filter||filter==='todos'||customerGroup(c)===filter;}
+
+// Configuração pública e preferências privadas de mensagens.
+const publicTextFields={eyebrow:'Título pequeno',title:'Título principal',intro:'Apresentação do clube',cardTitle:'Título do cartão',servicesTitle:'Título dos serviços',plansTitle:'Título dos planos',contactTitle:'Título do contato',contactIntro:'Texto de contato'};
+function applyPublicPrefs(){
+ const v=publicPrefs(config.aparencia);
+ document.body.dataset.accent=v.accent;
+ for(const [id,key] of [['publicEyebrow','eyebrow'],['publicHeroTitle','title'],['publicHeroIntro','intro'],['publicCardTitle','cardTitle'],['publicServicesTitle','servicesTitle'],['publicPlansTitle','plansTitle'],['publicContactTitle','contactTitle'],['publicContactIntro','contactIntro']])if($(id))$(id).textContent=v[key];
+ for(const [id,key] of [['publicServicesSection','showServices'],['publicPlansSection','showPlans'],['publicContactSection','showContact']])if($(id))$(id).hidden=!v[key];
+}
+function fillPublicPrefs(){
+ if(!$('cfgPublicTitle'))return;const v=publicPrefs(config.aparencia);
+ for(const k of Object.keys(publicTextFields))$('cfgPublic'+k[0].toUpperCase()+k.slice(1)).value=v[k];
+ for(const k of ['showServices','showPlans','showContact'])$('cfgPublic'+k[0].toUpperCase()+k.slice(1)).checked=v[k];
+ $('cfgPublicAccent').value=v.accent;
+}
+function readPublicPrefs(){
+ const v={};for(const k of Object.keys(publicTextFields))v[k]=$('cfgPublic'+k[0].toUpperCase()+k.slice(1)).value;
+ for(const k of ['showServices','showPlans','showContact'])v[k]=$('cfgPublic'+k[0].toUpperCase()+k.slice(1)).checked;
+ v.accent=$('cfgPublicAccent').value;return publicPrefs(v,true);
+}
+function updateReminderLabels(){
+ const p=reminderPrefs;
+ for(const [id,label] of [['activeLabel','Ativos (até '+(p.primeiro-1)+' dias)'],['inactive15Label',p.primeiro+' a '+(p.segundo-1)+' dias sem retorno'],['inactive30Label',p.segundo+'+ dias sem retorno']])if($(id))$(id).textContent=label;
+ for(const id of ['activityFilter','reminderFilter'])if($(id))for(const o of $(id).options){if(['inativo15','retorno15'].includes(o.value))o.textContent=id==='activityFilter'?p.primeiro+' a '+(p.segundo-1)+' dias':p.primeiro+' dias';if(['inativo30','retorno30'].includes(o.value))o.textContent=p.segundo+' dias ou mais';}
+ REMINDER_LABELS.retorno15=p.primeiro+' dias sem retorno';REMINDER_LABELS.retorno30=p.segundo+' dias sem retorno';
+}
+function fillMessagePrefs(p=reminderPrefs){
+ if(!$('messagePrefsForm'))return;
+ for(const k of ['primeiro','segundo','faltam','diasPlano'])$('message-'+k).value=p[k];
+ for(const k of Object.keys(MESSAGE_DEFAULTS)){$('template-'+k).value=p.templates[k];$('enable-'+k).checked=p.enabled[k];}
+}
+function readMessagePrefs(){
+ const v={templates:{},enabled:{}};for(const k of ['primeiro','segundo','faltam','diasPlano'])v[k]=Number($('message-'+k).value);
+ for(const k of Object.keys(MESSAGE_DEFAULTS)){v.templates[k]=$('template-'+k).value;v.enabled[k]=$('enable-'+k).checked;}return messagePrefs(v,true);
+}
+function resetMessagePrefs(){stopMessagePrefs?.();stopMessagePrefs=null;messageReady=false;messagePrefsDirty=false;reminderPrefs=messagePrefs();if($('messagePrefsSave'))$('messagePrefsSave').disabled=true;}
+function loadMessagePrefs(){
+ stopMessagePrefs?.();stopMessagePrefs=onSnapshot(doc(db,'fidelidade_gestao','mensagens'),s=>{reminderPrefs=messagePrefs(s.exists()?s.data():{});messageReady=true;if($('messagePrefsSave'))$('messagePrefsSave').disabled=false;if(!messagePrefsDirty)fillMessagePrefs();updateReminderLabels();if(clientsReady)renderClients();},e=>{messageReady=false;if($('messagePrefsSave'))$('messagePrefsSave').disabled=true;notice('Não foi possível carregar as preferências das mensagens: '+errorMessage(e));});
+}
+function setupEditableSettings(){
+ if($('messagePrefsForm'))return;
+ const details=document.createElement('details');details.className='edit-area';details.innerHTML='<summary>Personalizar página dos clientes</summary><p class="muted">Os textos e a cor de destaque são públicos. Desative as seções que não deseja divulgar. Isso não altera contratos ou cartões existentes.</p>';
+ for(const [k,label] of Object.entries(publicTextFields)){const el=document.createElement('label'),input=document.createElement(k.toLowerCase().includes('intro')?'textarea':'input');el.textContent=label;input.id='cfgPublic'+k[0].toUpperCase()+k.slice(1);input.maxLength=k.toLowerCase().includes('intro')?350:100;input.required=true;el.append(input);details.append(el);}
+ const opts=document.createElement('div');opts.innerHTML='<label>Cor de destaque<select id="cfgPublicAccent"><option value="ouro">Dourado original</option><option value="vermelho">Vermelho</option><option value="verde">Verde</option><option value="branco">Branco</option></select></label><label class="checkline"><input type="checkbox" id="cfgPublicShowServices"> Mostrar preços e serviços na vitrine</label><label class="checkline"><input type="checkbox" id="cfgPublicShowPlans"> Mostrar planos na vitrine</label><label class="checkline"><input type="checkbox" id="cfgPublicShowContact"> Mostrar seção de contato na vitrine</label>';details.append(opts);$('configForm').querySelector('button[type=submit]').before(details);
+ const form=document.createElement('form');form.id='messagePrefsForm';form.className='monthly-area';
+ form.innerHTML='<h3>Mensagens e lembretes</h3><p class="muted">Configurações privadas. O envio continua pelo WhatsApp e exige autorização do cliente. Clique em salvar abaixo para aplicar.</p><label>Primeiro retorno (dias)<input type="number" id="message-primeiro" min="1" max="180" required></label><label>Segundo retorno (dias)<input type="number" id="message-segundo" min="2" max="365" required></label><label>Avisar quando faltarem até quantos carimbos<input type="number" id="message-faltam" min="1" max="29" required></label><label>Avisar vencimento do plano com quantos dias de antecedência<input type="number" id="message-diasPlano" min="1" max="30" required></label><p class="muted">Campos para personalizar: '+MESSAGE_VARS.map(k=>'{'+k+'}').join(', ')+'. Use apenas os campos relevantes para cada mensagem.</p>';
+ for(const [k,label] of Object.entries(MESSAGE_LABELS)){const d=document.createElement('details');d.className='edit-area';const summary=document.createElement('summary');summary.textContent=label;const check=document.createElement('label');check.className='checkline';const cb=document.createElement('input');cb.type='checkbox';cb.id='enable-'+k;check.append(cb,document.createTextNode('Ativar esta mensagem'));const ta=document.createElement('textarea');ta.id='template-'+k;ta.maxLength=700;ta.rows=4;ta.required=true;const tl=document.createElement('label');tl.textContent='Texto da mensagem';tl.append(ta);d.append(summary,check,tl);form.append(d);}
+ const buttons=document.createElement('div');buttons.className='actions';buttons.innerHTML='<button type="submit" class="primary" id="messagePrefsSave" disabled>Salvar mensagens</button><button type="button" class="secondary" id="messagePrefsReset">Restaurar textos padrão</button>';form.append(buttons);$('configForm').after(form);fillMessagePrefs();fillPublicPrefs();
+ form.addEventListener('input',()=>{messagePrefsDirty=true;});form.addEventListener('change',()=>{messagePrefsDirty=true;});
+ $('messagePrefsReset').onclick=()=>{fillMessagePrefs(messagePrefs());messagePrefsDirty=true;notice('Padrões preenchidos. Salve para aplicar.');};
+ form.onsubmit=e=>{e.preventDefault();action(async()=>{if(!messageReady||!operationalAdmin())throw Error('Aguarde a conexão administrativa.');const prefs=readMessagePrefs();await setDoc(doc(db,'fidelidade_gestao','mensagens'),prefs,{merge:true});reminderPrefs=prefs;messagePrefsDirty=false;fillMessagePrefs();renderClients();notice('Mensagens e prazos salvos.');});};
+}
+
 function returnMessage(c){
  const g=customerGroup(c),n=c.nome||'cliente';
  const phrase=g==='corte'?'Já está na hora de renovar o corte!':g==='barba'?'Já está na hora de dar aquele trato na barba!':g==='ambos'?'Já está na hora de renovar o corte e dar aquele trato na barba!':'Já está na hora de renovar seu visual!';
@@ -2216,7 +2276,7 @@ function categoryRule(category,cfg=config){
  return ruleValue(cfg.metasCategorias?.[category],cfg.premiosCategorias?.[category],category==='ambos'?{meta:5,premio:base.premio}:base);
 }
 function validateExtendedConfig(raw=DEFAULT_CONFIG){
- const base=validateConfig(raw),cfg={...base,logo:raw.logoIdentidadeV3===true?base.logo:'',metasCategorias:{},premiosCategorias:{}};
+ const base=validateConfig(raw),cfg={...base,aparencia:publicPrefs(raw.aparencia),logo:raw.logoIdentidadeV3===true?base.logo:'',metasCategorias:{},premiosCategorias:{}};
  for(const g of Object.keys(CUSTOMER_GROUPS)){const fallback={meta:g==='ambos'?5:base.meta,premio:base.premio},r=ruleValue(raw.metasCategorias?.[g],raw.premiosCategorias?.[g],fallback);cfg.metasCategorias[g]=r.meta;cfg.premiosCategorias[g]=r.premio;}
  // Global legacy defaults follow the Corte rule; unclassified cards remain usable.
  cfg.meta=cfg.metasCategorias.corte;cfg.premio=cfg.premiosCategorias.corte;return cfg;
@@ -2443,7 +2503,7 @@ function setupPremiumAdmin(){
 let operationalTimer=null,notifiedAppointments=new Set(),notificationInFlight=false,dailyNotificationInFlight=false,operationalEpoch=0;
 function operationalAdmin(){return !!(auth?.currentUser&&auth.currentUser.email===adminEmail&&auth.currentUser.emailVerified&&auth.currentUser.providerData.some(p=>p.providerId==='google.com')&&!$('admin').hidden);}
 function operationalStats(list,slots,day=todayBR(),clock=clockBR()){
- const clean=list.filter(c=>!c.excluindo),due=clean.filter(c=>!!dueGroup(c.plano,day)).length,reminders=clean.reduce((n,c)=>n+reminderItems(c,day).length,0);
+ const clean=list.filter(c=>!c.excluindo),due=clean.filter(c=>!!dueGroup(c.plano,day,reminderPrefs.diasPlano)).length,reminders=clean.reduce((n,c)=>n+reminderItems(c,day).length,0);
  const upcoming=slots.filter(x=>x.status==='reservado'&&x.dia===day&&timeMinutes(x.hora)>=timeMinutes(clock)).sort((a,b)=>a.hora.localeCompare(b.hora));
  const soon=upcoming.filter(x=>timeMinutes(x.hora)-timeMinutes(clock)<=30);
  return {due,reminders,upcoming,soon};
@@ -2454,7 +2514,7 @@ function dailyPendingSummary(stats,backupDue){
  return parts.length?parts.join(' · '):'';
 }
 async function checkDailyPendingNotification(stats,day,backupDue){
- if(dailyNotificationInFlight||!clientsReady||!configReady||!operationalAdmin()||!notificationPreference()||typeof Notification==='undefined'||Notification.permission!=='granted'||!('serviceWorker' in navigator))return;
+ if(dailyNotificationInFlight||!clientsReady||!configReady||!messageReady||!operationalAdmin()||!notificationPreference()||typeof Notification==='undefined'||Notification.permission!=='granted'||!('serviceWorker' in navigator))return;
  const summary=dailyPendingSummary(stats,backupDue);if(!summary)return;
  try{if(localStorage.getItem('pedro-daily-pending')===day)return;}catch{return;}
  const epoch=operationalEpoch;dailyNotificationInFlight=true;
