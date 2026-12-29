@@ -690,17 +690,16 @@ function drawMemberPrintCard(canvas,matrix,memberName,brand,logo,invite=false,ph
  if(logo&&logo.naturalWidth>0&&logo.naturalHeight>0){const scale=Math.min(260/logo.naturalWidth,152/logo.naturalHeight),w=logo.naturalWidth*scale,hh=logo.naturalHeight*scale;ctx.drawImage(logo,56,75,w,hh);}else{ctx.fillStyle='#e7c98e';printTextFit(ctx,brand,56,150,510,42,'700',28);}
  ctx.fillStyle='#c8a66a';printTextFit(ctx,String(brand||'Pedro Du Corte').toUpperCase(),56,254,530,25,'700',20);
  ctx.fillStyle='#fff5e5';printTextFit(ctx,'CLUBE FIDELIDADE',56,312,530,45,'700',33);
- ctx.fillStyle='#d6b477';printTextFit(ctx,invite?'CARTÃO PARA ATIVAR':'CARTÃO INDIVIDUAL',56,352,530,23,'700',19);
- ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,56,423,530,44,'700',26);
- ctx.fillStyle='#bdb9b0';printTextFit(ctx,invite?'Faça seu cadastro pelo QR Code':'Acompanhe seus carimbos',56,490,530,28,'500',23);printTextFit(ctx,invite?'e comece a participar.':'e recompensas pelo celular.',56,526,530,28,'500',23);
- ctx.fillStyle='#f5d79b';if(phone)printTextFit(ctx,'WhatsApp: '+phone,56,575,530,32,'700',24);
+ if(invite){ctx.fillStyle='#f0e6d5';printTextFit(ctx,'Acumule carimbos',56,382,530,35,'700',26);ctx.fillStyle='#bdb9b0';printTextFit(ctx,'e ganhe recompensas.',56,423,530,30,'500',23);}
+ else{ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,56,382,530,40,'700',26);ctx.fillStyle='#bdb9b0';printTextFit(ctx,'Acompanhe seus carimbos.',56,423,530,28,'500',23);}
+ if(phone){ctx.fillStyle='#ddb570';ctx.fillRect(56,467,530,117);ctx.fillStyle='#17130d';printTextFit(ctx,'WHATSAPP',75,501,492,22,'700',18);printTextFit(ctx,phone,75,556,492,48,'700',33);}
  ctx.fillStyle='#c6a36b';printTextFit(ctx,'Apresente este cartão no atendimento.',56,610,530,21,'600',18);
  ctx.fillStyle='#25231f';ctx.fillRect(621,75,345,510);ctx.strokeStyle='#665332';ctx.lineWidth=2;ctx.strokeRect(621,75,345,510);
  ctx.fillStyle='#e6c78e';ctx.textAlign='center';printTextFit(ctx,'ESCANEIE AQUI',793,125,310,24,'700',19);
  const n=matrix.length,scale=Math.floor(310/(n+8)),side=(n+8)*scale,x=Math.floor(793-side/2),y=153+Math.floor((310-side)/2);
  if(scale<3)throw Error('QR Code muito grande para impressão.');
  ctx.fillStyle='#fff';ctx.fillRect(x,y,side,side);ctx.fillStyle='#000';for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(matrix[row][col])ctx.fillRect(x+(col+4)*scale,y+(row+4)*scale,scale,scale);
- ctx.fillStyle='#f4e8d4';printTextFit(ctx,invite?'Ative seu cartão':'Veja seu cartão',793,510,300,26,'700',23);ctx.fillStyle='#c7bda9';printTextFit(ctx,'Câmera do celular',793,548,300,21,'500',18);ctx.textAlign='left';
+ ctx.fillStyle='#f4e8d4';printTextFit(ctx,invite?'Faça seu cadastro':'Veja seu cartão',793,510,300,26,'700',23);ctx.fillStyle='#c7bda9';printTextFit(ctx,'Câmera do celular',793,548,300,21,'500',18);ctx.textAlign='left';
  return {width:canvas.width,height:canvas.height,qr:{x,y,side,moduleSize:scale}};
 }
 function loadPrintLogo(src){
