@@ -680,7 +680,7 @@ function printTextFit(ctx,value,x,y,maxWidth,size,weight='600',min=24){
  if(ctx.measureText(text).width>maxWidth){const units=Array.from(text);while(units.length&&ctx.measureText(units.join('')+'…').width>maxWidth)units.pop();text=units.join('')+'…';}
  ctx.fillText(text,x,y);return text;
 }
-function drawMemberPrintCard(canvas,matrix,memberName,brand,logo,invite=false){
+function drawMemberPrintCard(canvas,matrix,memberName,brand,logo,invite=false,phone=''){
  if(!Array.isArray(matrix)||!matrix.length||!matrix.every(row=>row.length===matrix.length))throw Error('QR Code inválido.');
  canvas.width=1020;canvas.height=660;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível desenhar o cartão.');
  ctx.fillStyle='#101113';ctx.fillRect(0,0,1020,660);
@@ -693,7 +693,8 @@ function drawMemberPrintCard(canvas,matrix,memberName,brand,logo,invite=false){
  ctx.fillStyle='#d6b477';printTextFit(ctx,invite?'CARTÃO PARA ATIVAR':'CARTÃO INDIVIDUAL',56,352,530,23,'700',19);
  ctx.fillStyle='#f0e6d5';printTextFit(ctx,memberName,56,423,530,44,'700',26);
  ctx.fillStyle='#bdb9b0';printTextFit(ctx,invite?'Faça seu cadastro pelo QR Code':'Acompanhe seus carimbos',56,490,530,28,'500',23);printTextFit(ctx,invite?'e comece a participar.':'e recompensas pelo celular.',56,526,530,28,'500',23);
- ctx.fillStyle='#c6a36b';printTextFit(ctx,'Apresente este cartão no atendimento.',56,600,530,21,'600',18);
+ ctx.fillStyle='#f5d79b';if(phone)printTextFit(ctx,'WhatsApp: '+phone,56,575,530,32,'700',24);
+ ctx.fillStyle='#c6a36b';printTextFit(ctx,'Apresente este cartão no atendimento.',56,610,530,21,'600',18);
  ctx.fillStyle='#25231f';ctx.fillRect(621,75,345,510);ctx.strokeStyle='#665332';ctx.lineWidth=2;ctx.strokeRect(621,75,345,510);
  ctx.fillStyle='#e6c78e';ctx.textAlign='center';printTextFit(ctx,'ESCANEIE AQUI',793,125,310,24,'700',19);
  const n=matrix.length,scale=Math.floor(310/(n+8)),side=(n+8)*scale,x=Math.floor(793-side/2),y=153+Math.floor((310-side)/2);
@@ -714,7 +715,7 @@ async function generateClientPrintCard(){
  const request=Date.now()+'-'+Math.random();root.dataset.request=request;root.hidden=false;root.replaceChildren();empty(root,'Preparando o cartão…');
  const logo=await loadPrintLogo(config.logo||'/brand-logo.webp');
  if(root.dataset.request!==request||panel.hidden||panel.dataset.token!==c.token)return;
- root.replaceChildren();try{const canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Prévia do cartão físico de '+c.nome);const link=linkFor(c.token);drawMemberPrintCard(canvas,localQRMatrix(link),c.nome,config.nome,logo);
+ root.replaceChildren();try{const canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Prévia do cartão físico de '+c.nome);const link=linkFor(c.token);drawMemberPrintCard(canvas,localQRMatrix(link),c.nome,config.nome,logo,false,displayBusinessPhone(publicCatalog.whatsapp||DEFAULT_BUSINESS_PHONE));
  const uri=canvas.toDataURL('image/png');const download=document.createElement('a');download.href=uri;download.download='cartao-clube-fidelidade.png';download.className='primary storefront-link';download.textContent='Baixar cartão em PNG';
  const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Imprimir cartão (85 × 55 mm)';print.onclick=()=>printMemberCardImage(uri);
  const note=document.createElement('p');note.className='muted';note.textContent='Imagem em alta resolução. Imprima em escala de 100% no tamanho indicado.';root.append(canvas,download,print,note);root.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -779,7 +780,7 @@ async function printAllInvites(){
  try{w.opener=null;const d=w.document;d.title='Cartões em branco — impressão A4';const style=d.createElement('style');style.textContent='@page{size:A4 portrait;margin:10mm}html,body{margin:0;padding:0}body{font:15px Arial,sans-serif;background:#eee}header{padding:12px;text-align:center}button{padding:12px 18px;font-weight:bold}main{margin:auto;width:174mm}.invite-sheet{display:grid;grid-template-columns:repeat(2,85mm);gap:4mm;align-content:start;break-after:page;page-break-after:always;padding:6mm 0}.invite-sheet:last-child{break-after:auto;page-break-after:auto}.invite-sheet img{display:block;width:85mm;height:55mm;object-fit:contain;outline:.2mm solid #aaa;break-inside:avoid}@media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}header{display:none!important}main{margin:0}.invite-sheet{padding:0}}';d.head.append(style);const top=d.createElement('header'),heading=d.createElement('h2'),status=d.createElement('p'),btn=d.createElement('button'),main=d.createElement('main');heading.textContent='Cartões em branco — '+available.length+' unidade(s)';status.textContent='Preparando os cartões…';btn.textContent='Imprimir todos';btn.disabled=true;btn.onclick=()=>w.print();top.append(heading,status,btn);d.body.append(top,main);
  const logo=await loadPrintLogo(config.logo||'/brand-logo.webp');if(w.closed)return;
  const current=new Set(unusedInvites().map(i=>i.id)),list=available.filter(i=>current.has(i.id));if(!list.length){status.textContent='Nenhum cartão disponível para impressão.';return;}
- for(const page of invitePrintSheets(list)){const sheet=d.createElement('section');sheet.className='invite-sheet';for(const item of page){const canvas=document.createElement('canvas');drawMemberPrintCard(canvas,localQRMatrix(linkFor(item.id)),'ATIVAÇÃO DO CARTÃO',config.nome,logo,true);const img=d.createElement('img');img.src=canvas.toDataURL('image/png');img.alt='Cartão '+item.id.slice(0,8).toUpperCase();sheet.append(img);}main.append(sheet);}
+ for(const page of invitePrintSheets(list)){const sheet=d.createElement('section');sheet.className='invite-sheet';for(const item of page){const canvas=document.createElement('canvas');drawMemberPrintCard(canvas,localQRMatrix(linkFor(item.id)),'ATIVAÇÃO DO CARTÃO',config.nome,logo,true,displayBusinessPhone(publicCatalog.whatsapp||DEFAULT_BUSINESS_PHONE));const img=d.createElement('img');img.src=canvas.toDataURL('image/png');img.alt='Cartão '+item.id.slice(0,8).toUpperCase();sheet.append(img);}main.append(sheet);}
  status.textContent=list.length+' cartões • '+invitePrintSheets(list).length+' folha(s) A4 • Escala 100%, tamanho 85 × 55 mm.';btn.disabled=false;
  }catch(e){try{w.close();}catch{}notice('Não foi possível preparar a impressão em lote. Tente novamente.');}
 }
@@ -789,7 +790,7 @@ function openInviteApproval(k){
 }
 async function showInvitePrint(k){
  if(!invites.some(i=>i.id===k&&i.status==='pendente'))return notice('Cartão indisponível.');invitePrintToken=k;const area=$('invitePrintArea'),root=$('invitePrintResult');area.hidden=false;root.replaceChildren();$('invitePrintTitle').textContent='Cartão '+k.slice(0,8).toUpperCase();empty(root,'Preparando cartão…');const logo=await loadPrintLogo(config.logo||'/brand-logo.webp');if(invitePrintToken!==k||area.hidden)return;root.replaceChildren();
- try{const canvas=document.createElement('canvas');drawMemberPrintCard(canvas,localQRMatrix(linkFor(k)),'ATIVAÇÃO DO CARTÃO',config.nome,logo,true);const uri=canvas.toDataURL('image/png'),download=document.createElement('a');download.href=uri;download.download='cartao-'+k.slice(0,8)+'.png';download.className='primary storefront-link';download.textContent='Baixar cartão em branco';const print=actionButton('Imprimir cartão (85 × 55 mm)',()=>printMemberCardImage(uri));root.append(canvas,download,print);area.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){empty(root,'Não foi possível gerar a imagem.');}
+ try{const canvas=document.createElement('canvas');drawMemberPrintCard(canvas,localQRMatrix(linkFor(k)),'ATIVAÇÃO DO CARTÃO',config.nome,logo,true,displayBusinessPhone(publicCatalog.whatsapp||DEFAULT_BUSINESS_PHONE));const uri=canvas.toDataURL('image/png'),download=document.createElement('a');download.href=uri;download.download='cartao-'+k.slice(0,8)+'.png';download.className='primary storefront-link';download.textContent='Baixar cartão em branco';const print=actionButton('Imprimir cartão (85 × 55 mm)',()=>printMemberCardImage(uri));root.append(canvas,download,print);area.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){empty(root,'Não foi possível gerar a imagem.');}
 }
 
 function loadExtraClient(c){
