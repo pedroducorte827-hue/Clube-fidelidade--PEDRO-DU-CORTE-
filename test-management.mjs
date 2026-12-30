@@ -42,7 +42,7 @@ setupClientProfiles();
 audit.selectProfile=id=>{profileReset();selectedId=id;profileId=id;profileLoaded=true;profileData=structuredClone(auditState.get('fidelidade_clientes/'+id+'/ficha/privada')||{});profileFill();profileRender();};
 audit.profileData=()=>profileData;audit.profilePhoto=async()=>{profileCompressPhoto=async()=>'data:image/jpeg;base64,AA==';await profileAddPhoto(profileId,{},'Degradê');};
 audit.profileRemovePhoto=profileRemovePhoto;audit.profileDebtStatus=profileSetDebt;audit.profileCouponFill=profileCouponFill;
-auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickService;globalThis.audit=audit;
+auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;globalThis.audit=audit;
 `;
 source=source.replace(/from '(\.\/[^']+)'/g,(_,p)=>"from '"+new URL('./public/'+p.slice(2),import.meta.url).href+"'");
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -85,11 +85,23 @@ await test('Galeria só publica JPEG autorizado, sem dados privados, no máximo 
 });
 console.log(testCount+' grupos de testes concluídos');
 
-await test('Ficha de atendimento: atalhos ativos, cliente certo, valor e confirmação',async()=>{
- a.quickSelect('a');const initial=db.get('fidelidade_clientes/a').carimbos, before=db.size;
- const corte=a.get('quickServiceButtons').children.find(b=>b.textContent.startsWith('Corte ·'));
- assert(corte&&!corte.disabled);val('proVisitType','premio');val('proCoupon','old-coupon');val('proAppointment','old-appointment');a.check('proStamp',false);corte.click();
- assert.equal(a.get('proClient').value,'a');assert.equal(a.get('proService').value,'corte');assert.equal(a.get('proValue').value,'45,00');assert.equal(a.get('proVisitType').value,'avulso');assert.equal(a.get('proCoupon').value,'');assert.equal(a.get('proAppointment').value,'');assert.equal(a.get('proStamp').checked,true);assert.equal(db.size,before);assert.equal(db.get('fidelidade_clientes/a').carimbos,initial);
- a.quickSelect('b');corte.click();assert.match(a.msg(),/Cliente ou serviço indisponível/);const barba=a.get('quickServiceButtons').children.find(b=>b.textContent.startsWith('Barba ·'));barba.click();assert.equal(a.get('proClient').value,'b');assert.equal(a.get('proService').value,'barba');
- a.quickSetServices(a.quickServices().map(x=>x.id==='barba'?{...x,ativo:false}:x));assert(!a.get('quickServiceButtons').children.some(b=>b.textContent.startsWith('Barba ·')));assert.equal(db.size,before);
+
+await test('Ficha de atendimento: vários serviços, soma e registro único',async()=>{
+ a.quickSelect('a');const initial=db.get('fidelidade_clientes/a').carimbos,before=db.size;
+ const button=(name)=>a.get('quickServiceButtons').children.find(b=>b.textContent.replace(/^✓ /,'').startsWith(name+' ·'));
+ const stale=button('Corte');assert(stale&&!stale.disabled);stale.click();button('Barba').click();button('Sobrancelha').click();
+ assert.match(a.get('quickServiceTotal').textContent,/105,00/);assert.equal(db.size,before);assert.equal(db.get('fidelidade_clientes/a').carimbos,initial);
+ button('Barba').click();assert.match(a.get('quickServiceTotal').textContent,/60,00/);
+ button('Barba').click();assert.match(a.get('quickServiceTotal').textContent,/105,00/);
+ a.quickSelect('b');stale.click();assert.match(a.msg(),/Cliente ou serviço indisponível/);assert(a.get('quickContinue').disabled);
+ button('Corte').click();button('Barba').click();button('Sobrancelha').click();
+ val('proVisitType','premio');val('proCoupon','old-coupon');val('proAppointment','old-appointment');a.check('proStamp',false);
+ a.get('quickContinue').click();
+ assert.equal(a.get('proClient').value,'b');assert.equal(a.get('proValue').value,'105,00');assert.equal(a.get('proVisitType').value,'avulso');assert(a.get('proVisitType').disabled);assert(a.get('proClient').disabled);assert.match(a.get('proMultiSummary').textContent,/Corte.*Barba|Barba.*Corte/);assert.equal(a.get('proCoupon').value,'');assert.equal(a.get('proAppointment').value,'');assert(a.get('proStamp').checked);
+ const count=prefix=>[...db.keys()].filter(k=>k.startsWith(prefix)).length,ledger=count('fidelidade_financeiro/'),visits=count('fidelidade_atendimentos/'),history=count('fidelidade_clientes/b/historico/'),stamps=db.get('fidelidade_clientes/b').carimbos;
+ val('proVisitType','plano');await submit('proVisit',/Vários serviços/);assert.equal(db.size,before);val('proVisitType','avulso');
+ await submit('proVisit',/Atendimento finalizado/);assert.equal(count('fidelidade_financeiro/'),ledger+1);assert.equal(count('fidelidade_atendimentos/'),visits+1);assert.equal(count('fidelidade_clientes/b/historico/'),history+1);assert.equal(db.get('fidelidade_clientes/b').carimbos,stamps+1);
+ const h=[...db.entries()].filter(([k])=>k.startsWith('fidelidade_clientes/b/historico/')).at(-1)[1];assert.deepEqual(new Set(h.servicos),new Set(['Corte','Barba','Sobrancelha']));assert.equal(h.valor,10500);assert.equal(db.get('fidelidade_financeiro/atendimento-'+h.atendimentoId).valor,10500);assert(a.get('quickContinue').disabled);assert(!a.get('proVisitType').disabled);
+ button('Barba').click();button('Corte').click();a.get('quickContinue').click();const catalog=a.quickServices();a.quickSetServices(catalog.map(x=>x.id==='barba'?{...x,ativo:false}:x));db.set('fidelidade_gestao/servicos',{itens:a.quickServices()});const after=db.size;await submit('proVisit',/Serviço, cartão ou recurso indisponível/);assert.equal(db.size,after);assert(!button('Barba'));
+ a.get('proClose').click();a.get('quickClear').click();button('Corte').click();a.get('quickContinue').click();assert.equal(a.get('proValue').value,'45,00');assert(!a.get('proVisitType').disabled);assert.equal(a.get('proService').value,'corte');
 });
