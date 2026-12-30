@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const nodes=new Map(),buttons=[];
 class El {
- constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.hidden=false;this.value='';this.checked=false;this.disabled=false;this.textContent='';this.className='';this.parentElement=null;this.dataset={};}
+ constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.hidden=false;this.value='';this.checked=false;this.disabled=false;this.textContent='';this.className='';this.parentElement=null;this.dataset={};this.classList={add:(k)=>{if(!this.className.split(' ').includes(k))this.className+=' '+k;},toggle:(k,on)=>{this.className=this.className.split(' ').filter(x=>x!==k).concat(on?[k]:[]).join(' ');}};}
  set id(v){this._id=v;nodes.set(v,this)}get id(){return this._id}
  get options(){return this.children.filter(x=>x.tagName==='OPTION')}
  set innerHTML(s){for(const m of s.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\bid="([^"]+)"[^>]*>/gi)){const el=new El(m[1]);el.id=m[2];const v=m[0].match(/\bvalue="([^"]*)"/);if(v)el.value=v[1];this.append(el)}}
@@ -12,7 +12,7 @@ class El {
  before(...x){(this.parentElement||this).append(...x)}
  querySelector(){return this._fake??=new El('button')}
  querySelectorAll(selector){return selector==='form'?this.children.filter(e=>e.tagName==='FORM'):this.children.filter(e=>e.tagName==='BUTTON')}
- reset(){} scrollIntoView(){} setAttribute(){} addEventListener(){} remove(){} click(){return this.onclick?.()}
+ reset(){} scrollIntoView(){} setAttribute(){} removeAttribute(){} addEventListener(){} remove(){} click(){return this.onclick?.()}
 }
 const body=new El();body.innerHTML=fs.readFileSync(new URL('./public/index.html',import.meta.url),'utf8');
 globalThis.document={getElementById:id=>nodes.get(id)||null,createElement:t=>new El(t),createTextNode:t=>({textContent:t}),activeElement:null,body,head:new El(),addEventListener(){}};
@@ -42,7 +42,7 @@ setupClientProfiles();
 audit.selectProfile=id=>{profileReset();selectedId=id;profileId=id;profileLoaded=true;profileData=structuredClone(auditState.get('fidelidade_clientes/'+id+'/ficha/privada')||{});profileFill();profileRender();};
 audit.profileData=()=>profileData;audit.profilePhoto=async()=>{profileCompressPhoto=async()=>'data:image/jpeg;base64,AA==';await profileAddPhoto(profileId,{},'Degradê');};
 audit.profileRemovePhoto=profileRemovePhoto;audit.profileDebtStatus=profileSetDebt;audit.profileCouponFill=profileCouponFill;
-auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;audit.correctValue=correctRecordedAmount;audit.expenseEdit=proExpenseEdit;audit.couponEdit=proCouponEdit;audit.historyRows=(id,rows)=>renderHistory(id,rows);globalThis.audit=audit;
+auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;audit.menuSetup=()=>{if(!$('managementNav')){const nav=document.createElement('div');nav.id='managementNav';document.body.append(nav);}setupPremiumAdmin();};audit.screen=()=>adminCurrent;audit.correctValue=correctRecordedAmount;audit.expenseEdit=proExpenseEdit;audit.couponEdit=proCouponEdit;audit.historyRows=(id,rows)=>renderHistory(id,rows);globalThis.audit=audit;
 `;
 source=source.replace(/from '(\.\/[^']+)'/g,(_,p)=>"from '"+new URL('./public/'+p.slice(2),import.meta.url).href+"'");
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -124,4 +124,22 @@ await test('Editar despesa fixa e cupom sem alterar pagamentos ou usos anteriore
  const expense=a.proData().despesas[0],receipt=[...db.entries()].find(([k,v])=>v.origem==='fixa');a.open('despesas');a.expenseEdit(expense);val('proExpenseName','Aluguel atualizado');val('proExpenseValue','450');val('proExpenseDay',12);await submit('proExpense',/Despesa atualizada/);
  assert.equal(a.proData().despesas.length,1);assert.equal(a.proData().despesas[0].id,expense.id);assert.equal(a.proData().despesas[0].valor,45000);assert.deepEqual(db.get(receipt[0]),receipt[1]);
  const coupon=a.proData().cupons.find(c=>c.codigo==='AUDIT10');a.open('cupons');a.couponEdit(coupon);val('proDiscount',15);val('proCouponLimit',2);await submit('proCouponForm',/Cupom salvo/);const updated=a.proData().cupons.find(c=>c.id===coupon.id);assert.equal(updated.percentual,15);assert.equal(updated.usos,coupon.usos);assert.equal(updated.codigo,coupon.codigo);assert.equal(updated.ativo,coupon.ativo);
+});
+
+await test('Menu ADM organizado: navegação exclusiva por assunto e retorno ao início',async()=>{
+ a.menuSetup();const ids=['managementNav','premiumOverview','adminQuickStats','operationalAlerts','customerRegisterPanel','customerListPanel','invitePanel','details'];const visible=()=>ids.filter(id=>a.get(id).dataset.adminOff==='false');
+ assert.equal(a.screen(),'home');assert.deepEqual(visible(),['managementNav']);
+ const menu=a.get('managementNav');assert.equal(menu.children.length,4);
+ const tiles=menu.children.flatMap(g=>g.children[1].children);assert(tiles.length>=20);assert(tiles.every(b=>typeof b.onclick==='function'));
+ const open=label=>tiles.find(b=>b.children[1].textContent===label).click();
+ open('Cadastrar cliente');assert.deepEqual(visible(),['customerRegisterPanel']);assert.equal(a.get('adminPageTitle').textContent,'Novo cliente');
+ a.get('adminBack').click();assert.deepEqual(visible(),['managementNav']);
+ open('Clientes e fichas');assert.deepEqual(visible(),['customerListPanel']);
+ a.get('details').hidden=false;assert.equal(a.get('details').dataset.adminOff,'true');
+ a.get('navDashboard').click();open('Cartões e QR Code');assert.deepEqual(visible(),['invitePanel']);
+ a.get('navDashboard').click();open('Visão geral');assert.deepEqual(visible(),['premiumOverview','adminQuickStats']);
+ a.get('navDashboard').click();open('Pendências e avisos');assert.deepEqual(visible(),['operationalAlerts']);
+ a.get('navDashboard').click();open('Estoque e vendas');assert.equal(a.get('proPanel').hidden,false);assert.equal(a.get('pro-estoque').hidden,false);assert.deepEqual(visible(),[]);assert.equal(a.get('pro-atendimento').hidden,true);
+ a.get('proClose').click();assert.equal(a.get('proPanel').hidden,true);assert.deepEqual(visible(),['managementNav']);
+ a.get('navVisit').click();assert.equal(a.get('pro-atendimento').hidden,false);assert.equal(a.get('pro-estoque').hidden,true);a.get('navClients').click();assert.equal(a.get('proPanel').hidden,true);assert.deepEqual(visible(),['customerListPanel']);
 });
