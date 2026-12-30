@@ -42,7 +42,7 @@ setupClientProfiles();
 audit.selectProfile=id=>{profileReset();selectedId=id;profileId=id;profileLoaded=true;profileData=structuredClone(auditState.get('fidelidade_clientes/'+id+'/ficha/privada')||{});profileFill();profileRender();};
 audit.profileData=()=>profileData;audit.profilePhoto=async()=>{profileCompressPhoto=async()=>'data:image/jpeg;base64,AA==';await profileAddPhoto(profileId,{},'Degradê');};
 audit.profileRemovePhoto=profileRemovePhoto;audit.profileDebtStatus=profileSetDebt;audit.profileCouponFill=profileCouponFill;
-auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;globalThis.audit=audit;
+auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickService;globalThis.audit=audit;
 `;
 source=source.replace(/from '(\.\/[^']+)'/g,(_,p)=>"from '"+new URL('./public/'+p.slice(2),import.meta.url).href+"'");
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -84,3 +84,12 @@ await test('Galeria só publica JPEG autorizado, sem dados privados, no máximo 
  assert.equal(out.length,3);assert.equal(out[0].telefone,undefined);assert.equal(out[0].legenda,'Corte');
 });
 console.log(testCount+' grupos de testes concluídos');
+
+await test('Ficha de atendimento: atalhos ativos, cliente certo, valor e confirmação',async()=>{
+ a.quickSelect('a');const initial=db.get('fidelidade_clientes/a').carimbos, before=db.size;
+ const corte=a.get('quickServiceButtons').children.find(b=>b.textContent.startsWith('Corte ·'));
+ assert(corte&&!corte.disabled);val('proVisitType','premio');val('proCoupon','old-coupon');val('proAppointment','old-appointment');a.check('proStamp',false);corte.click();
+ assert.equal(a.get('proClient').value,'a');assert.equal(a.get('proService').value,'corte');assert.equal(a.get('proValue').value,'45,00');assert.equal(a.get('proVisitType').value,'avulso');assert.equal(a.get('proCoupon').value,'');assert.equal(a.get('proAppointment').value,'');assert.equal(a.get('proStamp').checked,true);assert.equal(db.size,before);assert.equal(db.get('fidelidade_clientes/a').carimbos,initial);
+ a.quickSelect('b');corte.click();assert.match(a.msg(),/Cliente ou serviço indisponível/);const barba=a.get('quickServiceButtons').children.find(b=>b.textContent.startsWith('Barba ·'));barba.click();assert.equal(a.get('proClient').value,'b');assert.equal(a.get('proService').value,'barba');
+ a.quickSetServices(a.quickServices().map(x=>x.id==='barba'?{...x,ativo:false}:x));assert(!a.get('quickServiceButtons').children.some(b=>b.textContent.startsWith('Barba ·')));assert.equal(db.size,before);
+});

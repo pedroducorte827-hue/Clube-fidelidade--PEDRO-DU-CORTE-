@@ -136,3 +136,6 @@ body[data-accent]:not([data-accent=ouro]) .eyebrow,body[data-accent]:not([data-a
 @media(min-width:680px){.client-profile .profile-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.client-profile .profile-photos{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 .public-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}.public-gallery-grid figure{margin:0;min-width:0}.public-gallery-grid img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px}.public-gallery-grid figcaption{padding:6px 0;overflow-wrap:anywhere}
+
+/* Ficha de atendimento: atalhos grandes e responsivos, sem alterar o cartão público. */
+.quick-service-sheet{margin:14px 0;padding:14px;border:1px solid var(--line,#665637);border-radius:14px}.quick-service-sheet h3{margin:0 0 7px}.quick-service-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.quick-service-grid .quick-service-button{min-height:48px;width:100%;margin:0;white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:14px;line-height:1.4;padding:10px 8px}.quick-service-grid .quick-service-button:focus-visible{outline:2px solid #e2b86d;outline-offset:2px}@media(min-width:720px){.quick-service-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
