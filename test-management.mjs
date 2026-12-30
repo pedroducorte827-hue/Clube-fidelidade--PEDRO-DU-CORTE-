@@ -42,7 +42,7 @@ setupClientProfiles();
 audit.selectProfile=id=>{profileReset();selectedId=id;profileId=id;profileLoaded=true;profileData=structuredClone(auditState.get('fidelidade_clientes/'+id+'/ficha/privada')||{});profileFill();profileRender();};
 audit.profileData=()=>profileData;audit.profilePhoto=async()=>{profileCompressPhoto=async()=>'data:image/jpeg;base64,AA==';await profileAddPhoto(profileId,{},'Degradê');};
 audit.profileRemovePhoto=profileRemovePhoto;audit.profileDebtStatus=profileSetDebt;audit.profileCouponFill=profileCouponFill;
-auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;audit.menuSetup=()=>{if(!$('managementNav')){const nav=document.createElement('div');nav.id='managementNav';document.body.append(nav);}setupPremiumAdmin();};audit.screen=()=>adminCurrent;audit.scan=diagnosticScan;audit.clientIssues=diagnosticClientIssues;audit.cardIssue=diagnosticCardIssue;audit.correctValue=correctRecordedAmount;audit.expenseEdit=proExpenseEdit;audit.couponEdit=proCouponEdit;audit.historyRows=(id,rows)=>renderHistory(id,rows);globalThis.audit=audit;
+auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;audit.menuSetup=()=>{if(!$('managementNav')){const nav=document.createElement('div');nav.id='managementNav';document.body.append(nav);}setupPremiumAdmin();};audit.screen=()=>adminCurrent;audit.scan=diagnosticScan;audit.fee=saveFinanceFee;audit.totals=financeTotals;audit.periods=financialPeriods;audit.projection=goalProjection;audit.receipt=readReceipt;audit.openReceipt=openReceipt;audit.loginForTest=()=>{auth={currentUser:{email:adminEmail,emailVerified:true,providerData:[{providerId:'google.com'}]}};$('admin').hidden=false;};audit.clientIssues=diagnosticClientIssues;audit.cardIssue=diagnosticCardIssue;audit.correctValue=correctRecordedAmount;audit.expenseEdit=proExpenseEdit;audit.couponEdit=proCouponEdit;audit.historyRows=(id,rows)=>renderHistory(id,rows);globalThis.audit=audit;
 `;
 source=source.replace(/from '(\.\/[^']+)'/g,(_,p)=>"from '"+new URL('./public/'+p.slice(2),import.meta.url).href+"'");
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -112,10 +112,10 @@ await test('Corrigir valor do atendimento: histórico, caixa, carimbos e proteç
  a.quickSelect('b');a.historyRows('history',[history]);assert(a.get('history').children[0].children.some(x=>x.textContent==='Editar valor'));
  a.historyRows('cardHistory',[history]);assert(!a.get('cardHistory').children[0].children.some(x=>x.textContent==='Editar valor'));
  globalThis.prompt=()=>'90,00';await a.get('history').children[0].children.find(x=>x.textContent==='Editar valor').click();assert.match(a.msg(),/Valor atualizado/);
- assert.equal(db.get(financeKey).valor,9000);assert.equal(db.get(visitKey).valor,9000);assert.equal(db.get(historyKey).valor,9000);assert.equal(db.get(financeKey).valorOriginal,10500);assert.equal(db.size,count);assert.deepEqual(db.get('fidelidade_clientes/b'),client);assert.deepEqual(db.get('fidelidade_cartoes/'+'b'.repeat(32)),card);
+ assert.equal(db.get(financeKey).valor,9000);assert.equal(db.get(visitKey).valor,9000);assert.equal(db.get(historyKey).valor,9000);assert.equal(db.get(financeKey).valorOriginal,10500);assert.equal(db.size,count+1);assert.deepEqual(db.get('fidelidade_clientes/b'),client);assert.deepEqual(db.get('fidelidade_cartoes/'+'b'.repeat(32)),card);
  await assert.rejects(a.correctValue({id:entryId,origem:'atendimento',valor:10500},12000),/mudou/);assert.equal(db.get(financeKey).valor,9000);
  await a.correctValue({id:entryId,origem:'atendimento',valor:9000},0);assert.equal(db.get(financeKey).valor,0);assert.equal(db.get(historyKey).valor,0);
- await a.correctValue({id:entryId,origem:'atendimento',valor:0},10500);assert.equal(db.get(financeKey).valor,10500);assert.equal(db.size,count);
+ await a.correctValue({id:entryId,origem:'atendimento',valor:0},10500);assert.equal(db.get(financeKey).valor,10500);assert.equal(db.size,count+3);
  db.set(financeKey,{...db.get(financeKey),estornado:true});await assert.rejects(a.correctValue({id:entryId,origem:'atendimento',valor:10500},10000),/estornado/);assert.equal(db.get(historyKey).valor,10500);
  const manual='fidelidade_financeiro/manual-audit';db.set(manual,{tipo:'receita',origem:'manual',valor:5000,estornado:false});await a.correctValue({id:'manual-audit',origem:'manual',valor:5000},4500);assert.equal(db.get(manual).valor,4500);await assert.rejects(a.correctValue({id:'manual-audit',origem:'manual',valor:4500},0),/Estornar/);
 });
@@ -152,4 +152,28 @@ await test('Diagnóstico dos dois sistemas detecta problemas sem gravar dados',a
  broken=true;const bad=await a.scan('both',()=>{},io);assert(bad.some(r=>r.title.includes('duplicados')&&r.status==='error'));assert(bad.some(r=>r.title.includes('cartões (até')&&r.status==='error'));assert(bad.some(r=>r.title.includes('Lançamentos')&&r.status==='error'));assert.equal(db.size,count);assert.equal(JSON.stringify([...db.entries()]),original);
  const pub=await a.scan('public',()=>{},io);assert(!pub.some(r=>r.area==='ADM'));
  const tile=a.get('managementNav').children.flatMap(g=>g.children[1].children).find(b=>b.children[1].textContent==='Buscar erros e falhas');tile.click();assert.equal(a.get('diagnosticsPanel').dataset.adminOff,'false');assert.equal(a.get('managementNav').dataset.adminOff,'true');assert.equal(typeof a.get('diagnosticBoth').onclick,'function');a.get('adminBack').click();assert.equal(a.get('diagnosticsPanel').dataset.adminOff,'true');
+});
+
+await test('Taxas, lucro de caixa, períodos, metas e comprovante com histórico seguro',async()=>{
+ const row=[...db.entries()].find(([k,v])=>k.startsWith('fidelidade_financeiro/atendimento-')&&!v.estornado&&v.valor>0);
+ assert(row);const [key,old]=row,id=key.split('/').at(-1),visitId=old.atendimentoId,client=db.get('fidelidade_atendimentos/'+visitId).cliente,card=structuredClone(db.get('fidelidade_clientes/'+client));
+ const entry={...old,id};const count=[...db.keys()].filter(k=>k.startsWith('fidelidade_auditoria/')).length;
+ await a.fee(entry,125);assert.equal(db.get(key).taxa,125);assert.equal([...db.keys()].filter(k=>k.startsWith('fidelidade_auditoria/')).length,count+1);await assert.rejects(a.fee(entry,200),/alterado/);
+ assert.deepEqual(a.totals([{tipo:'receita',valor:10000,taxa:250},{tipo:'despesa',valor:3000},{tipo:'receita',valor:1000,taxa:100,estornado:true}]),{entrada:10000,saida:3000,taxas:250,saldo:6750});
+ assert.deepEqual(a.periods('2026-03-31','mes'),{start:'2026-03-01',end:'2026-03-31',prevStart:'2026-02-01',prevEnd:'2026-02-28'});
+ assert.deepEqual(a.periods('2026-01-04','semana'),{start:'2025-12-29',end:'2026-01-04',prevStart:'2025-12-22',prevEnd:'2025-12-28'});
+ assert.deepEqual(a.periods('2024-02-29','ano'),{start:'2024-01-01',end:'2024-02-29',prevStart:'2023-01-01',prevEnd:'2023-03-01'});
+ assert.deepEqual(a.projection(300000,100000,4500),{remaining:200000,visits:45});assert.deepEqual(a.projection(300000,350000,4500),{remaining:0,visits:0});
+ const receipt=await a.receipt(visitId,client);assert.match(receipt.text,/COMPROVANTE DE ATENDIMENTO PAGO/);assert.match(receipt.text,/Valor recebido/);assert.equal(receipt.phone,card.telefone);assert(!receipt.text.includes('Taxa'));assert.deepEqual(db.get('fidelidade_clientes/'+client),card);
+ await assert.rejects(a.receipt(visitId,'outro'),/indisponível/);
+ await assert.rejects(a.correctValue({id,origem:'atendimento',valor:old.valor},100),/taxa/);
+ const audit=[...db.values()].find(v=>v.tipo==='taxa'&&v.entradaId===id);assert.equal(audit.antes,0);assert.equal(audit.depois,125);
+});
+
+await test('Telas de resultados, auditoria e comprovante acessíveis pelo ADM',async()=>{
+ a.loginForTest();a.get('navDashboard').click();const tiles=a.get('managementNav').children.flatMap(g=>g.children[1].children);const open=label=>tiles.find(b=>b.children[1].textContent===label).click();
+ open('Resultados e metas');await new Promise(r=>setTimeout(r,0));assert.equal(a.get('resultsPanel').dataset.adminOff,'false');assert.equal(a.get('resultsSummary').children.length,4);assert.match(a.get('resultsStatus').textContent,/Comparado/);assert.match(a.get('goalProjection').textContent,/Meta:/);
+ a.get('navDashboard').click();open('Histórico de alterações');await new Promise(r=>setTimeout(r,0));assert.equal(a.get('auditPanel').dataset.adminOff,'false');assert(a.get('financeAuditList').children.length>0);
+ const receipt=[...db.values()].find(v=>v.origem==='atendimento'&&!v.estornado&&v.valor>0);await a.openReceipt(receipt.atendimentoId);assert.equal(a.get('receiptPanel').dataset.adminOff,'false');assert(!a.get('receiptCopy').disabled);assert.match(a.get('receiptText').textContent,/COMPROVANTE/);assert.equal(a.get('auditPanel').dataset.adminOff,'true');
+ a.get('navDashboard').click();assert.equal(a.get('receiptPanel').dataset.adminOff,'true');
 });
