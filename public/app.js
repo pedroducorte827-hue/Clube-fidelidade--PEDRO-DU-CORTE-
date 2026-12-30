@@ -23,9 +23,9 @@ async function action(fn){if(busy)return;busy=true;clearNotice();updateButtons()
 function linkFor(t){const u=new URL(location.href);u.pathname='/';u.search='';u.hash='cartao='+t;return u.href;}
 function renderClients(){const q=$('search').value.trim().toLowerCase();const root=$('list');root.replaceChildren();$('total').textContent=clients.length;$('totalStamps').textContent=clients.reduce((n,c)=>n+c.carimbos,0);$('totalRewards').textContent=clients.reduce((n,c)=>n+c.recompensas,0);renderGroupCounts();const filtered=clients.filter(c=>(c.nome.toLowerCase().includes(q)||c.telefone.includes(q))&&groupMatches(c,$('customerGroupFilter')?.value));if(!filtered.length)empty(root,q?'Nenhum cliente encontrado.':'Cadastre seu primeiro cliente.');for(const c of filtered){const item=document.createElement('div');item.className='client';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.nome;const meta=document.createElement('small');meta.textContent=c.excluindo?'Exclusão pendente — abra para concluir':c.telefone+' · '+customerGroupName(c)+' · '+c.carimbos+'/'+clientCycle(c,config).meta+' · '+c.recompensas+' prêmio(s)'+(c.plano?' · '+planStatus(c.plano):'');info.append(name,meta);const btn=document.createElement('button');btn.className='secondary';btn.textContent='Ficha';btn.onclick=()=>openClient(c.id);const controls=document.createElement('div');controls.className='client-row-actions';const qr=document.createElement('button');qr.type='button';qr.className='primary client-quick-qr';qr.textContent='QR Code';qr.setAttribute('aria-label','Gerar QR Code de '+c.nome);qr.disabled=!!c.excluindo||!validToken(c.token);qr.onclick=()=>quickClientQR(c.id);controls.append(btn,qr);item.append(info,controls);root.append(item);} if(selectedId)renderDetail();renderDue();renderRelationships();if(agendaReady)renderAgendaAdmin();proRender();renderPremiumCounters();renderOperationalAlerts();}
 function renderDetail(){const c=clients.find(c=>c.id===selectedId);if(!c){profileReset();closeClientQR();$('details').hidden=true;return;}if($('qrAdmin')&&!$('qrAdmin').hidden){if(c.excluindo||!validToken(c.token)||$('qrAdmin').dataset.token!==c.token)closeClientQR();else $('qrClientName').textContent=c.nome;}$('details').hidden=false;$('detailName').textContent=c.nome;$('detailPhone').textContent=c.telefone+(c.ultimoAtendimento?.toMillis?' · Último atendimento: '+dateFormat.format(c.ultimoAtendimento.toMillis()):'');$('detailCount').textContent=c.carimbos;$('detailRewards').textContent=c.recompensas;const cy=clientCycle(c,config);$('detailGoal').textContent=cy.meta;renderStamps('detailStamps',c.carimbos,cy.meta);$('detailRewardNames').textContent=rewardNames(c);$('redeem').textContent=c.recompensas?'Resgatar: '+rewardGroups(c)[0].nome:'Resgatar recompensa';$('deleteClient').textContent=c.excluindo?'Concluir exclusão':'Excluir cliente';$('deletePending').hidden=!c.excluindo;renderClientPlan(c);renderClientExtras(c);profileRenderMetrics();updateButtons();}
-let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,documentId,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
+let db,auth,doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,getDocFromServer,documentId,setDoc,signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider;
 function openClient(id,scroll=true){if(adminMenuReady){closeManagement();$('plansPanel').hidden=true;$('settings').hidden=true;adminScreen('details','Ficha do cliente','navClients');}closeClientQR();selectedId=id;profileStart(id);renderDetail();const c=clients.find(c=>c.id===id);if(c){$('editName').value=c.nome;$('editPhone').value=c.telefone;$('planStart').value=todayBR();$('planPaid').checked=false;$('assignPlanBox').open=false;refreshPlanOptions(c.plano?.planoId);loadExtraClient(c);}stopHistory?.();$('history').replaceChildren();empty($('history'),'Carregando histórico…');stopHistory=onSnapshot(query(collection(db,'fidelidade_clientes',id,'historico'),orderBy('data','desc')),s=>{const rows=s.docs.map(d=>d.data());if(selectedId!==id)return;renderHistory('history',rows);profileReceiveHistory(id,rows);if($('redeemedTotal'))$('redeemedTotal').textContent='Prêmios resgatados: '+rows.filter(r=>r.tipo==='resgate').length;},e=>notice(errorMessage(e)));if(scroll)$('details').scrollIntoView({behavior:'smooth',block:'start'});}
-function resetAdmin(){if($('campaignForm')){$('campaignForm').reset();$('campaignList').replaceChildren();}profileReset();stopEnrollmentAdmin();closeClientQR();resetMessagePrefs();clientsReady=false;stopPremiumDashboard();proReset();catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();if(adminMenuReady)adminScreen('home');}
+function resetAdmin(){resetDiagnostics();if($('campaignForm')){$('campaignForm').reset();$('campaignList').replaceChildren();}profileReset();stopEnrollmentAdmin();closeClientQR();resetMessagePrefs();clientsReady=false;stopPremiumDashboard();proReset();catalogSeeded={servicos:false,planos:false};resetManagement();stopClients?.();stopHistory?.();stopPlans?.();stopPlans=null;plans=[];planReady=false;editingPlan=null;$('plansPanel').hidden=true;stopClients=stopHistory=null;clients=[];selectedId=null;$('settings').hidden=true;$('details').hidden=true;$('list').replaceChildren();$('history').replaceChildren();if(adminMenuReady)adminScreen('home');}
 function rewardNames(c){return rewardGroups(c).map(p=>p.quantidade+' × '+p.nome).join(' · ');}
 function paintCard(){if(!activeCard)return;const c=activeCard;const cy=clientCycle(c,config);$('mode').textContent='Clube exclusivo';show('card');$('cardCount').textContent=c.carimbos;$('cardGoal').textContent=cy.meta;$('rewardCount').textContent=c.recompensas;renderStamps('stamps',c.carimbos,cy.meta);$('cardMessage').textContent=c.recompensas?'Você tem recompensa disponível!':'Faltam '+(cy.meta-c.carimbos)+' carimbos para ganhar: '+cy.premioCiclo;$('cardRewardNames').textContent=rewardNames(c);if($('cardNextPrize'))$('cardNextPrize').textContent=cy.premioCiclo;renderHistory('cardHistory',c.historico||[]);renderCustomerPlan(c.plano);paintPublicIdentity(c);paintProfileBenefits(c);setupPremiumCustomer();}
 function paintConfig(){applyPublicPrefs();document.title='Clube Fidelidade | '+config.nome;$('brandName').textContent=config.nome.toUpperCase();$('footerName').textContent=config.nome;const mark=$('brandmark');mark.replaceChildren();const image=document.createElement('img');image.src=config.logo||'/brand-icon-192.png';image.alt='';mark.append(image);for(const logo of document.querySelectorAll('.brand-lockup')){logo.src=config.logo||'/brand-logo.webp';logo.alt=config.nome+' — Clube Fidelidade';}if($('welcomeRule'))$('welcomeRule').textContent=publicRuleText(config);if(activeCard)paintCard();if(adminMode&&clients.length)renderClients();}
@@ -35,7 +35,7 @@ async function init(){
  const version='13.5.1';const base='https://www.gstatic.com/firebasejs/'+version+'/firebase-';
  const [appSDK,authSDK,storeSDK]=await Promise.all([import(base+'app.js'),import(base+'auth.js'),import(base+'firestore.js')]);
  const app=appSDK.initializeApp({apiKey:'AIzaSyDQzx852vAcE9_Ij5W_f1ZKrQ3ui5FWzNI',authDomain:'pedro-du-corte.firebaseapp.com',projectId:'pedro-du-corte',storageBucket:'pedro-du-corte.firebasestorage.app',messagingSenderId:'1029820741223',appId:'1:1029820741223:web:5296027d0f26dcc19406c2'});
- ({doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,documentId,setDoc}=storeSDK);({signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider}=authSDK);
+ ({doc,collection,onSnapshot,runTransaction,serverTimestamp,query,where,orderBy,limit,getDocsFromServer,getDocFromServer,documentId,setDoc}=storeSDK);({signOut,signInWithPopup,signInWithRedirect,GoogleAuthProvider}=authSDK);
  db=storeSDK.getFirestore(app);
  const configRef=doc(db,'fidelidade_config','publico');
  onSnapshot(configRef,s=>{try{config=validateExtendedConfig(s.exists()?s.data():DEFAULT_CONFIG);publicCatalog=parseCatalog(s.exists()?s.data():{});configReady=true;paintConfig();renderStorefront();if(adminMode)renderGalleryAdmin();refreshRuleOptions();if(adminMode){syncCategoryCustomers();updateButtons()}}catch(e){notice(errorMessage(e))}},e=>{if(adminMode)notice('Não foi possível carregar as configurações: '+errorMessage(e));});
@@ -2719,7 +2719,7 @@ function renderPremiumChart(result){const root=$('premiumChart');root.replaceChi
 // Navegação por páginas: somente a área selecionada fica visível, mesmo durante snapshots.
 let adminMenuReady=false,adminCurrent='home',adminProReturn='home';
 const adminPanelNames={financePanel:'Financeiro',servicesPanel:'Serviços e preços',duePanel:'Vencimentos dos planos',agendaPanel:'Agendamentos',loyaltyPanel:'Clientes e mensagens'};
-const adminStaticViews={managementNav:'home',premiumOverview:'overview',adminQuickStats:'overview',operationalAlerts:'alerts',customerRegisterPanel:'customerRegisterPanel',customerListPanel:'customerListPanel',invitePanel:'invitePanel',details:'details'};
+const adminStaticViews={managementNav:'home',premiumOverview:'overview',adminQuickStats:'overview',operationalAlerts:'alerts',customerRegisterPanel:'customerRegisterPanel',customerListPanel:'customerListPanel',invitePanel:'invitePanel',details:'details',diagnosticsPanel:'diagnosticsPanel'};
 function adminScreen(view,title='Menu principal',active='navDashboard'){
  if(!adminMenuReady)return;
  adminCurrent=view;
@@ -2740,7 +2740,7 @@ function adminOpenStatic(id,title,active=''){
 }
 function setupPremiumAdmin(){
  const nav=$('managementNav'),overview=$('premiumOverview');if(!nav||!overview)return;
- if($('operationalAlerts'))overview.after($('operationalAlerts'));
+ if($('operationalAlerts'))overview.after($('operationalAlerts'));setupDiagnostics();
  nav.replaceChildren();nav.className='admin-menu';
  const groups=[
   ['Atendimento e clientes',[
@@ -2756,7 +2756,7 @@ function setupPremiumAdmin(){
   ['Controle do sistema',[
    ['Visão geral','▥',()=>adminOpenStatic('overview','Visão geral')],['Pendências e avisos','!',()=>adminOpenStatic('alerts','Pendências e avisos')],
    ['Relatórios e ranking','▤',()=>proOpen('relatorios')],['Configurações do clube','⚙',()=>adminOpenStatic('settings','Configurações do clube')],
-   ['Ativar funções','☷',()=>proOpen('config')],['Backup e exportação','↓',()=>proOpen('backup')]]]
+   ['Ativar funções','☷',()=>proOpen('config')],['Buscar erros e falhas','✓',()=>adminOpenStatic('diagnosticsPanel','Diagnóstico dos sistemas')],['Backup e exportação','↓',()=>proOpen('backup')]]]
  ];
  for(const [title,entries] of groups){
   const section=document.createElement('section');section.className='admin-menu-group';const heading=document.createElement('h2');heading.textContent=title;const grid=document.createElement('div');grid.className='admin-menu-grid';
@@ -2770,6 +2770,76 @@ function setupPremiumAdmin(){
  $('navDashboard').onclick=adminGoHome;$('navVisit').onclick=()=>proOpen('atendimento');$('navClients').onclick=()=>adminOpenStatic('customerListPanel','Clientes','navClients');$('navAgenda').onclick=()=>openManagement('agendaPanel');$('navManagement').onclick=()=>openManagement('financePanel');
  adminMenuReady=true;document.body.classList.add('premium-admin');adminScreen('home');
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth?.currentUser&&!$('admin').hidden&&premiumDay!==todayBR())startPremiumDashboard();});
+}
+// Diagnóstico somente leitura: não dispara mensagens, não cria testes no banco e não altera registros.
+let diagnosticEpoch=0,diagnosticBusy=false;
+function resetDiagnostics(){diagnosticEpoch++;diagnosticBusy=false;if($('diagnosticList')){$('diagnosticList').replaceChildren();$('diagnosticStatus').textContent='Escolha o sistema que deseja verificar.';for(const id of ['diagnosticBoth','diagnosticAdmin','diagnosticPublic'])$(id).disabled=false;}}
+function setupDiagnostics(){
+ if($('diagnosticsPanel'))return;
+ const panel=document.createElement('section');panel.id='diagnosticsPanel';panel.className='panel';
+ panel.innerHTML='<h2>Buscar erros e falhas</h2><p class="muted">Verificação de conexão, páginas, controles e consistência dos dados. Não altera registros nem envia mensagens. A análise do banco usa amostras para limitar leituras.</p><div class="diagnostic-actions"><button class="primary" type="button" id="diagnosticBoth">Verificar os dois sistemas</button><button class="secondary" type="button" id="diagnosticAdmin">Somente administrador</button><button class="secondary" type="button" id="diagnosticPublic">Somente site dos clientes</button></div><p id="diagnosticStatus" role="status" aria-live="polite">Escolha o sistema que deseja verificar.</p><div id="diagnosticList" class="diagnostic-list"></div><p class="muted">Não simula pagamentos, login, envio de WhatsApp ou ações reais dos clientes. Um resultado aprovado não garante ausência de todas as falhas.</p>';
+ $('managementNav').after(panel);
+ for(const [id,scope] of [['diagnosticBoth','both'],['diagnosticAdmin','admin'],['diagnosticPublic','public']])$(id).onclick=()=>runDiagnostics(scope);
+}
+function diagnosticDeadline(fn,ms=12000){
+ return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Tempo de resposta excedido.')),ms);Promise.resolve().then(fn).then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});});
+}
+async function diagnosticFetch(path,kind){
+ const url=new URL(path,location.origin);url.searchParams.set('_diagnostico',String(Date.now())+'-'+Math.random().toString(36).slice(2));
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+ try{const res=await fetch(url.href,{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!res.ok)throw Error('HTTP '+res.status);const type=res.headers.get('content-type')||'';if(kind==='html'&&!type.includes('text/html')||kind==='js'&&!/javascript|ecmascript/.test(type)||kind==='css'&&!type.includes('text/css'))throw Error('Tipo de arquivo incorreto.');return await res.text();}
+ finally{clearTimeout(timer);}
+}
+function diagnosticClientIssues(list){
+ const phones=new Set(),tokens=new Set();let invalid=0,duplicates=0;
+ for(const c of list.filter(x=>!x.excluindo)){
+  if(!validToken(c.token)||!/^\d{10,11}$/.test(c.telefone||'')||typeof c.nome!=='string'||!c.nome.trim()||['carimbos','recompensas','total'].some(k=>!Number.isSafeInteger(c[k])||c[k]<0))invalid++;
+  if(phones.has(c.telefone)||tokens.has(c.token))duplicates++;
+  phones.add(c.telefone);tokens.add(c.token);
+ }
+ return {invalid,duplicates};
+}
+function diagnosticCardIssue(client,card){
+ if(!card||card.cadastroPendente===true||card.cadastroEnviado===true&&card.cadastroPendente!==false&&card.carimbos==null)return 'inconsistente';
+ if(['telefone','nascimento','aniversario','fichaPro','fotos','pendencias','consentimentoWhatsApp'].some(k=>Object.hasOwn(card,k)))return 'privacidade';
+ if(['carimbos','recompensas','total'].some(k=>card[k]!==client[k]))return 'inconsistente';
+ return '';
+}
+const diagnosticResult=(status,detail)=>({status,detail});
+async function diagnosticScan(scope,emit,io={}){
+ const read=io.read||((...p)=>getDocFromServer(doc(db,...p))),readList=io.list||((name,max,day)=>getDocsFromServer(query(collection(db,name),...(day?[where('dia','==',day)]:[]),limit(max)))),load=io.fetch||diagnosticFetch,bindings=io.bound||((id,prop)=>typeof $(id)?.[prop]==='function'),ready=io.ready||(()=>({config:configReady,clientes:clientsReady,servicos:servicesReady,planos:planReady,agenda:agendaReady,gestao:proReady})),alive=io.alive||(()=>true);
+ const all=scope==='both',adm=all||scope==='admin',pub=all||scope==='public',results=[];
+ async function check(area,title,fn){
+  if(!alive())return;let result;try{result=await diagnosticDeadline(fn);}catch(e){result=diagnosticResult('error',e?.code==='permission-denied'?'Sem permissão de leitura.':e?.message?.startsWith('HTTP ')?e.message:'Não foi possível concluir a verificação. Confira sua conexão.');}if(!alive())return;
+  const row={area,title,...result};results.push(row);emit(row);
+ }
+ let sample=[],cfg=null;
+ await check('Geral','Conexão com o banco',async()=>{const snap=await read('fidelidade_config','publico');if(!snap.exists())return diagnosticResult('warn','Configuração pública ainda não gravada; padrões podem estar em uso.');cfg=snap.data();validateExtendedConfig(cfg);return diagnosticResult('ok','Leitura do servidor e configuração pública disponíveis.');});
+ if(adm){
+  await check('ADM','Página administrativa',async()=>{const html=await load('/admin/','html');return /id="admin"/.test(html)&&/id="login"/.test(html)&&/id="adminPageTitle"/.test(html)?diagnosticResult('ok','Página, login e estrutura do menu encontrados.'):diagnosticResult('error','A página administrativa está incompleta ou desatualizada.');});
+  await check('ADM','Controles principais',async()=>{const checks=[['navDashboard','onclick'],['navClients','onclick'],['navVisit','onclick'],['navAgenda','onclick'],['navManagement','onclick'],['register','onsubmit'],['editClient','onsubmit'],['proVisit','onsubmit'],['financeForm','onsubmit'],['showQR','onclick'],['invitePrintAll','onclick'],['inviteDeleteAll','onclick'],['inviteCreateForm','onsubmit'],['configForm','onsubmit']];const missing=checks.filter(([id,prop])=>!bindings(id,prop)).length;return missing?diagnosticResult('error',missing+' controle(s) principal(is) sem ação vinculada.'):diagnosticResult('ok',checks.length+' controles principais com ações vinculadas.');});
+  await check('ADM','Carregamento dos módulos',async()=>{const r=ready(),missing=Object.values(r).filter(v=>!v).length;return missing?diagnosticResult('warn',missing+' área(s) ainda não carregaram; aguarde e verifique de novo.'):diagnosticResult('ok','Clientes, preços, planos, agenda e gestão carregados.');});
+  await check('ADM','Lançamentos de hoje (até 30)',async()=>{const snap=await readList('fidelidade_financeiro',30,todayBR()),rows=snap.docs.map(d=>d.data());const bad=rows.filter(r=>!['receita','despesa'].includes(r.tipo)||!Number.isSafeInteger(r.valor)||r.valor<0||!validDay(r.dia)).length;return bad?diagnosticResult('error',bad+' lançamento(s) com campos inválidos na amostra.'):diagnosticResult('ok',rows.length+' lançamento(s) conferido(s); nenhum campo inválido na amostra.');});
+ }
+ if(adm||pub){
+  await check('Geral','Cadastro e cartões duplicados (até 100)',async()=>{const snap=await readList('fidelidade_clientes',100);sample=snap.docs.map(d=>d.data()).filter(c=>!c.excluindo);const r=diagnosticClientIssues(sample);return r.invalid||r.duplicates?diagnosticResult('error',r.invalid+' cadastro(s) inválido(s) e '+r.duplicates+' possível(is) duplicidade(s) na amostra.'):diagnosticResult('ok',sample.length+' cadastro(s) verificado(s), sem duplicidade na amostra.');});
+ }
+ if(pub){
+  await check('Cliente','Página pública e cartão digital',async()=>{const html=await load('/','html');return ['home','card','enrollment','heroMember','heroPrices'].every(id=>html.includes('id="'+id+'"'))?diagnosticResult('ok','Vitrine, entrada do clube, cartão e cadastro encontrados.'):diagnosticResult('error','Estrutura da página pública incompleta ou desatualizada.');});
+  await check('Cliente','Serviços, planos, contato e agenda',async()=>{if(!cfg)return diagnosticResult('warn','Não foi possível conferir a configuração publicada.');const catalog=parseCatalog(cfg),prefs=publicPrefs(cfg.aparencia);const issues=[];if(prefs.showContact&&!catalog.whatsapp)issues.push('WhatsApp sem número válido');if(catalog.servicos&&Array.isArray(cfg.vitrineServicos)&&catalog.servicos.length!==cfg.vitrineServicos.length)issues.push('serviços inválidos');if(catalog.planos&&Array.isArray(cfg.vitrinePlanos)&&catalog.planos.length!==cfg.vitrinePlanos.length)issues.push('planos inválidos');if(catalog.agenda.ativo&&!catalog.whatsapp)issues.push('agenda sem contato');return issues.length?diagnosticResult('warn',issues.join(' · ')):diagnosticResult('ok','Configuração da vitrine válida; seções desativadas são respeitadas.');});
+  await check('Cliente','Sincronização dos cartões (até 10)',async()=>{const list=sample.filter(c=>validToken(c.token)).slice(0,10);if(!list.length)return diagnosticResult('warn','Nenhum cartão disponível na amostra para conferir.');const checks=await Promise.allSettled(list.map(async c=>{const snap=await read('fidelidade_cartoes',c.token);return diagnosticCardIssue(c,snap.exists()?snap.data():null);}));const failed=checks.filter(x=>x.status==='rejected').length,bad=checks.filter(x=>x.status==='fulfilled'&&x.value==='inconsistente').length,priv=checks.filter(x=>x.status==='fulfilled'&&x.value==='privacidade').length;return failed||bad||priv?diagnosticResult('error',bad+' inconsistência(s), '+priv+' alerta(s) de privacidade e '+failed+' leitura(s) não concluída(s).'):diagnosticResult('ok',list.length+' cartão(ões) conferido(s) com cadastro, sem divergências na amostra.');});
+ }
+ await check('Geral','Arquivos do site e versão',async()=>{const [js,css]=await Promise.all([load('/app.js','js'),load('/style.css','css')]);const signatures=pub?['publicCardForm','heroPrices','publicAgendaForm','enrollmentForm','localQRMatrix']:['proFinishVisit','correctRecordedAmount','setupPremiumAdmin'];return js.includes('function diagnosticScan(')&&signatures.every(k=>js.includes(k))&&css.includes('.diagnostic-list')?diagnosticResult('ok','Código e estilos da versão de diagnóstico disponíveis.'):diagnosticResult('error','Arquivos incompletos ou versão antiga. Atualize a página.');});
+ return results;
+}
+async function runDiagnostics(scope){
+ if(diagnosticBusy||!operationalAdmin())return;
+ const epoch=++diagnosticEpoch,alive=()=>epoch===diagnosticEpoch&&operationalAdmin();diagnosticBusy=true;$('diagnosticList').replaceChildren();$('diagnosticStatus').textContent='Verificando… aguarde.';
+ for(const id of ['diagnosticBoth','diagnosticAdmin','diagnosticPublic'])$(id).disabled=true;
+ try{
+  const rows=await diagnosticScan(scope,row=>{if(!alive())return;const item=document.createElement('div');item.className='diagnostic-row '+row.status;const title=document.createElement('strong');title.textContent=(row.status==='ok'?'✓ ':row.status==='warn'?'! ':'× ')+row.area+' · '+row.title;const desc=document.createElement('p');desc.textContent=row.detail;item.append(title,desc);$('diagnosticList').append(item);},{alive});
+  if(alive()){$('diagnosticStatus').textContent=rows.filter(r=>r.status==='ok').length+' aprovado(s) · '+rows.filter(r=>r.status==='warn').length+' atenção · '+rows.filter(r=>r.status==='error').length+' falha(s). Verificado às '+new Intl.DateTimeFormat('pt-BR',{timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date())+'.';}
+ }finally{if(alive()){diagnosticBusy=false;for(const id of ['diagnosticBoth','diagnosticAdmin','diagnosticPublic'])$(id).disabled=false;}}
 }
 let operationalTimer=null,notifiedAppointments=new Set(),notificationInFlight=false,dailyNotificationInFlight=false,operationalEpoch=0;
 function operationalAdmin(){return !!(auth?.currentUser&&auth.currentUser.email===adminEmail&&auth.currentUser.emailVerified&&auth.currentUser.providerData.some(p=>p.providerId==='google.com')&&!$('admin').hidden);}
