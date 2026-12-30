@@ -5,7 +5,7 @@ class El {
  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.hidden=false;this.value='';this.checked=false;this.disabled=false;this.textContent='';this.className='';this.parentElement=null;this.dataset={};}
  set id(v){this._id=v;nodes.set(v,this)}get id(){return this._id}
  get options(){return this.children.filter(x=>x.tagName==='OPTION')}
- set innerHTML(s){for(const m of s.matchAll(/<([a-z]+)\b[^>]*\bid="([^"]+)"[^>]*>/gi)){const el=new El(m[1]);el.id=m[2];const v=m[0].match(/\bvalue="([^"]*)"/);if(v)el.value=v[1];this.append(el)}}
+ set innerHTML(s){for(const m of s.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\bid="([^"]+)"[^>]*>/gi)){const el=new El(m[1]);el.id=m[2];const v=m[0].match(/\bvalue="([^"]*)"/);if(v)el.value=v[1];this.append(el)}}
  append(...els){for(const e of els){if(typeof e==='string')continue;e.parentElement=this;this.children.push(e);if(e.tagName==='BUTTON')buttons.push(e)}}
  replaceChildren(...x){this.children=[];this.append(...x)}
  after(...x){(this.parentElement||this).append(...x)}
@@ -42,7 +42,7 @@ setupClientProfiles();
 audit.selectProfile=id=>{profileReset();selectedId=id;profileId=id;profileLoaded=true;profileData=structuredClone(auditState.get('fidelidade_clientes/'+id+'/ficha/privada')||{});profileFill();profileRender();};
 audit.profileData=()=>profileData;audit.profilePhoto=async()=>{profileCompressPhoto=async()=>'data:image/jpeg;base64,AA==';await profileAddPhoto(profileId,{},'Degradê');};
 audit.profileRemovePhoto=profileRemovePhoto;audit.profileDebtStatus=profileSetDebt;audit.profileCouponFill=profileCouponFill;
-auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;globalThis.audit=audit;
+auditState.set('fidelidade_gestao/agenda',{ativo:false,horarios:[]});audit.campaignRecipients=campaignRecipients;audit.vipRules=vipRules;audit.automaticVip=automaticVip;audit.galleryPhotos=galleryPhotos;audit.quickSelect=id=>{selectedId=id;renderQuickServices();};audit.quickServices=()=>services;audit.quickSetServices=list=>{services=list;renderQuickServices();};audit.quickOpen=openQuickServices;audit.correctValue=correctRecordedAmount;audit.expenseEdit=proExpenseEdit;audit.couponEdit=proCouponEdit;audit.historyRows=(id,rows)=>renderHistory(id,rows);globalThis.audit=audit;
 `;
 source=source.replace(/from '(\.\/[^']+)'/g,(_,p)=>"from '"+new URL('./public/'+p.slice(2),import.meta.url).href+"'");
 await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -104,4 +104,24 @@ await test('Ficha de atendimento: vários serviços, soma e registro único',asy
  const h=[...db.entries()].filter(([k])=>k.startsWith('fidelidade_clientes/b/historico/')).at(-1)[1];assert.deepEqual(new Set(h.servicos),new Set(['Corte','Barba','Sobrancelha']));assert.equal(h.valor,10500);assert.equal(db.get('fidelidade_financeiro/atendimento-'+h.atendimentoId).valor,10500);assert(a.get('quickContinue').disabled);assert(!a.get('proVisitType').disabled);
  button('Barba').click();button('Corte').click();a.get('quickContinue').click();const catalog=a.quickServices();a.quickSetServices(catalog.map(x=>x.id==='barba'?{...x,ativo:false}:x));db.set('fidelidade_gestao/servicos',{itens:a.quickServices()});const after=db.size;await submit('proVisit',/Serviço, cartão ou recurso indisponível/);assert.equal(db.size,after);assert(!button('Barba'));
  a.get('proClose').click();a.get('quickClear').click();button('Corte').click();a.get('quickContinue').click();assert.equal(a.get('proValue').value,'45,00');assert(!a.get('proVisitType').disabled);assert.equal(a.get('proService').value,'corte');
+});
+
+await test('Corrigir valor do atendimento: histórico, caixa, carimbos e proteção contra duplicação',async()=>{
+ const history=[...db.entries()].filter(([k,v])=>k.startsWith('fidelidade_clientes/b/historico/')&&v.valor===10500).at(-1)[1],visitId=history.atendimentoId,entryId='atendimento-'+visitId,financeKey='fidelidade_financeiro/'+entryId,visitKey='fidelidade_atendimentos/'+visitId,historyKey='fidelidade_clientes/b/historico/'+visitId;
+ const client=structuredClone(db.get('fidelidade_clientes/b')),card=structuredClone(db.get('fidelidade_cartoes/'+'b'.repeat(32))),count=db.size;
+ a.quickSelect('b');a.historyRows('history',[history]);assert(a.get('history').children[0].children.some(x=>x.textContent==='Editar valor'));
+ a.historyRows('cardHistory',[history]);assert(!a.get('cardHistory').children[0].children.some(x=>x.textContent==='Editar valor'));
+ globalThis.prompt=()=>'90,00';await a.get('history').children[0].children.find(x=>x.textContent==='Editar valor').click();assert.match(a.msg(),/Valor atualizado/);
+ assert.equal(db.get(financeKey).valor,9000);assert.equal(db.get(visitKey).valor,9000);assert.equal(db.get(historyKey).valor,9000);assert.equal(db.get(financeKey).valorOriginal,10500);assert.equal(db.size,count);assert.deepEqual(db.get('fidelidade_clientes/b'),client);assert.deepEqual(db.get('fidelidade_cartoes/'+'b'.repeat(32)),card);
+ await assert.rejects(a.correctValue({id:entryId,origem:'atendimento',valor:10500},12000),/mudou/);assert.equal(db.get(financeKey).valor,9000);
+ await a.correctValue({id:entryId,origem:'atendimento',valor:9000},0);assert.equal(db.get(financeKey).valor,0);assert.equal(db.get(historyKey).valor,0);
+ await a.correctValue({id:entryId,origem:'atendimento',valor:0},10500);assert.equal(db.get(financeKey).valor,10500);assert.equal(db.size,count);
+ db.set(financeKey,{...db.get(financeKey),estornado:true});await assert.rejects(a.correctValue({id:entryId,origem:'atendimento',valor:10500},10000),/estornado/);assert.equal(db.get(historyKey).valor,10500);
+ const manual='fidelidade_financeiro/manual-audit';db.set(manual,{tipo:'receita',origem:'manual',valor:5000,estornado:false});await a.correctValue({id:'manual-audit',origem:'manual',valor:5000},4500);assert.equal(db.get(manual).valor,4500);await assert.rejects(a.correctValue({id:'manual-audit',origem:'manual',valor:4500},0),/Estornar/);
+});
+
+await test('Editar despesa fixa e cupom sem alterar pagamentos ou usos anteriores',async()=>{
+ const expense=a.proData().despesas[0],receipt=[...db.entries()].find(([k,v])=>v.origem==='fixa');a.open('despesas');a.expenseEdit(expense);val('proExpenseName','Aluguel atualizado');val('proExpenseValue','450');val('proExpenseDay',12);await submit('proExpense',/Despesa atualizada/);
+ assert.equal(a.proData().despesas.length,1);assert.equal(a.proData().despesas[0].id,expense.id);assert.equal(a.proData().despesas[0].valor,45000);assert.deepEqual(db.get(receipt[0]),receipt[1]);
+ const coupon=a.proData().cupons.find(c=>c.codigo==='AUDIT10');a.open('cupons');a.couponEdit(coupon);val('proDiscount',15);val('proCouponLimit',2);await submit('proCouponForm',/Cupom salvo/);const updated=a.proData().cupons.find(c=>c.id===coupon.id);assert.equal(updated.percentual,15);assert.equal(updated.usos,coupon.usos);assert.equal(updated.codigo,coupon.codigo);assert.equal(updated.ativo,coupon.ativo);
 });
